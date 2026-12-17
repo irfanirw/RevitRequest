@@ -1,10 +1,14 @@
 # Builds everything into .\dist :
 #   dist\RevitRequestGui.exe       Windows app (file picker + checkboxes)
 #   dist\revitrequest.exe          command-line version of the same
+# By default the apps are small and need the free .NET 8 Desktop Runtime on the PC that runs them
+# (https://dotnet.microsoft.com/download/dotnet/8.0 -> ".NET Desktop Runtime", x64).
+# Use -SelfContained to bundle .NET instead (no runtime needed, ~170 MB per exe).
 #   dist\Addin\<year>\*.dll        Revit add-in, one build per Revit version
 # Requires the .NET 8 SDK (and .NET 10 SDK for Revit 2027+). Revit itself is NOT needed to build.
 param(
-    [int[]]$RevitVersions = @(2022, 2023, 2024, 2025, 2026, 2027)
+    [int[]]$RevitVersions = @(2022, 2023, 2024, 2025, 2026, 2027),
+    [switch]$SelfContained
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -22,7 +26,11 @@ foreach ($v in $RevitVersions) {
 
 foreach ($app in 'RevitRequest.Gui', 'RevitRequest.Cli') {
     Write-Host "== $app" -ForegroundColor Cyan
-    dotnet publish src\$app -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+    if ($SelfContained) {
+        dotnet publish src\$app -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+    } else {
+        dotnet publish src\$app -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
+    }
     if ($LASTEXITCODE) { throw "$app publish failed" }
 }
 

@@ -42,8 +42,12 @@ Cloud (ACC/BIM 360) models are not supported.
 1. Install the [.NET 8 SDK](https://dotnet.microsoft.com/download) (free; needed only to build).
 2. Build:
    ```powershell
-   .\build.ps1
+   .\build.ps1                 # small apps (~10 MB each), need the .NET 8 Desktop Runtime
+   .\build.ps1 -SelfContained  # or: bundle .NET (~170 MB each), runs on any Windows PC
    ```
+   On every PC that runs the small apps, install the free
+   [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0) once.
+   If it's missing, Windows shows a prompt with the download link when you start the app.
    You get `dist\RevitRequestGui.exe`, `dist\revitrequest.exe` and `dist\Addin\<year>\`. Copy the
    whole `dist` folder wherever you like, but keep the `Addin` folder next to the `.exe` files.
 3. Register the add-in. The GUI does this automatically on the first export. For the CLI, run:
