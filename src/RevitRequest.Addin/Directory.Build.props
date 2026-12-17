@@ -1,0 +1,7 @@
+<Project>
+  <!-- Separate obj folder per Revit version so builds for different versions don't collide. -->
+  <PropertyGroup>
+    <RevitVersion Condition="'$(RevitVersion)' == ''">2025</RevitVersion>
+    <BaseIntermediateOutputPath>..\..\obj\Addin\$(RevitVersion)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>
