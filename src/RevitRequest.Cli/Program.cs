@@ -1,4 +1,5 @@
 using RevitRequest.Cli;
+using RevitRequest.Core;
 using RevitRequest.Shared;
 
 const string Usage = """
@@ -87,82 +88,36 @@ static class Commands
 
     public static int Export(Args a)
     {
-        RequireWindows();
         var all = a.Flag("all");
-        var job = new ExportJob
+        var req = new ExportRequest
         {
-            Ifc = all || a.Flag("ifc"),
-            Nwc = all || a.Flag("nwc"),
-            Pdf = all || a.Flag("pdf"),
-            Dwg = all || a.Flag("dwg"),
-            Elements = all || a.Flag("xlsx"),
-            Sheets = a.List("sheets"),
-            ViewSetName = a.Get("view-set"),
-            View3DName = a.Get("view3d"),
-            IfcVersion = a.Get("ifc-version"),
-            DwgSetupName = a.Get("dwg-setup"),
-            PdfCombine = a.Flag("pdf-combine"),
-            Categories = a.List("categories"),
-            IncludeTypeParameters = !a.Flag("no-type-params"),
-            ExitRevitWhenDone = !a.Flag("keep-revit-open"),
+            Files = ExpandFiles(a.Positional, "*.rvt"),
+            OutputDirectory = a.Get("out", "RevitRequest-output"),
+            RevitVersion = a.Int("revit"),
+            Timeout = TimeSpan.FromMinutes(a.Int("timeout") ?? 120),
+            Options = new ExportJob
+            {
+                Ifc = all || a.Flag("ifc"),
+                Nwc = all || a.Flag("nwc"),
+                Pdf = all || a.Flag("pdf"),
+                Dwg = all || a.Flag("dwg"),
+                Elements = all || a.Flag("xlsx"),
+                Sheets = a.List("sheets"),
+                ViewSetName = a.Get("view-set"),
+                View3DName = a.Get("view3d"),
+                IfcVersion = a.Get("ifc-version"),
+                DwgSetupName = a.Get("dwg-setup"),
+                PdfCombine = a.Flag("pdf-combine"),
+                Categories = a.List("categories"),
+                IncludeTypeParameters = !a.Flag("no-type-params"),
+                ExitRevitWhenDone = !a.Flag("keep-revit-open"),
+            },
         };
-        if (!(job.Ifc || job.Nwc || job.Pdf || job.Dwg || job.Elements))
-            throw new UsageException("Nothing to do: pass --ifc, --nwc, --pdf, --dwg, --xlsx or --all.");
-
-        var files = ExpandFiles(a.Positional, "*.rvt");
-        var outDir = Path.GetFullPath(a.Get("out", "RevitRequest-output"));
-        var timeout = TimeSpan.FromMinutes(a.Int("timeout") ?? 120);
-        var forced = a.Int("revit");
-        var installed = RevitLauncher.InstalledRevits();
-        if (installed.Count == 0) throw new InvalidOperationException("No Revit 2022+ installation found under Program Files\\Autodesk.");
-
-        // One Revit session per Revit version, processing all files of that version.
-        var groups = new Dictionary<int, List<string>>();
-        foreach (var f in files)
-        {
-            int? fileVer = null;
-            try { fileVer = RvtInfo.Read(f).Version; } catch { }
-            var ver = forced ?? RevitLauncher.PickVersion(fileVer, installed);
-            if (ver is null || !installed.ContainsKey(ver.Value))
-            {
-                Console.Error.WriteLine($"Skipping {f}: saved in Revit {fileVer}, no suitable Revit installed ({string.Join(", ", installed.Keys)}).");
-                continue;
-            }
-            if (!groups.TryGetValue(ver.Value, out var list)) groups[ver.Value] = list = new List<string>();
-            list.Add(f);
-        }
-
-        var failures = 0;
-        foreach (var (ver, list) in groups.OrderBy(g => g.Key))
-        {
-            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            var jobDir = Path.Combine(outDir, "_jobs");
-            job.Files = list;
-            job.OutputDirectory = outDir;
-            job.ResultPath = Path.Combine(jobDir, $"job-{stamp}-{ver}.result.json");
-            job.LogPath = Path.Combine(jobDir, $"job-{stamp}-{ver}.log");
-            Console.WriteLine($"Revit {ver}: {list.Count} file(s)");
-
-            var result = RevitLauncher.Run(ver, installed[ver], job, Path.Combine(jobDir, $"job-{stamp}-{ver}.json"), timeout);
-            if (result.FatalError != null) { Console.Error.WriteLine("  FAILED: " + result.FatalError); failures++; continue; }
-
-            foreach (var fr in result.Files)
-            {
-                Console.WriteLine($"\n  {Path.GetFileName(fr.File)}");
-                if (fr.ElementsJson != null && File.Exists(fr.ElementsJson))
-                {
-                    var set = Json.Read<ModelElements>(fr.ElementsJson);
-                    var xlsx = Path.ChangeExtension(fr.ElementsJson, null).Replace(".elements", "") + ".elements.xlsx";
-                    XlsxWriter.Write(xlsx, set.Elements, fr.File);
-                    fr.Outputs.Add(xlsx);
-                }
-                foreach (var o in fr.Outputs) Console.WriteLine($"    OK  {o}");
-                foreach (var e in fr.Errors) Console.WriteLine($"    ERR {e}");
-                if (!fr.Opened || fr.Errors.Count > 0) failures++;
-            }
-        }
-        Console.WriteLine($"\nDone. Output: {outDir}");
-        return failures == 0 ? 0 : 1;
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+        var summary = ExportService.Run(req, Console.WriteLine, cts.Token);
+        Console.WriteLine($"\nDone. Output: {summary.OutputDirectory}");
+        return summary.Success ? 0 : 1;
     }
 
     public static int Query(Args a)
@@ -208,23 +163,8 @@ static class Commands
         return 0;
     }
 
-    static List<string> ExpandFiles(List<string> inputs, params string[] patterns)
-    {
-        if (inputs.Count == 0) throw new UsageException("Give at least one file or folder.");
-        var files = new List<string>();
-        foreach (var input in inputs)
-        {
-            if (Directory.Exists(input))
-                files.AddRange(patterns.SelectMany(p => Directory.GetFiles(input, p, SearchOption.AllDirectories))
-                    .Where(f => !IsBackup(f)).OrderBy(f => f));
-            else if (File.Exists(input)) files.Add(Path.GetFullPath(input));
-            else throw new UsageException($"Not found: {input}");
-        }
-        return files.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    // Revit backups look like Model.0001.rvt; skip them when scanning folders.
-    static bool IsBackup(string f) => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\.\d{4}\.r(vt|fa)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    static List<string> ExpandFiles(List<string> inputs, params string[] patterns) =>
+        inputs.Count == 0 ? throw new UsageException("Give at least one file or folder.") : ExportService.ExpandFiles(inputs, patterns);
 
     static void RequireWindows()
     {

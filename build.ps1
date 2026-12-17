@@ -1,5 +1,6 @@
 # Builds everything into .\dist :
-#   dist\revitrequest.exe          self-contained CLI (no .NET install needed)
+#   dist\RevitRequestGui.exe       Windows app (file picker + checkboxes)
+#   dist\revitrequest.exe          command-line version of the same
 #   dist\Addin\<year>\*.dll        Revit add-in, one build per Revit version
 # Requires the .NET 8 SDK (and .NET 10 SDK for Revit 2027+). Revit itself is NOT needed to build.
 param(
@@ -19,8 +20,10 @@ foreach ($v in $RevitVersions) {
     if ($LASTEXITCODE) { throw "Add-in build for Revit $v failed" }
 }
 
-Write-Host "== CLI" -ForegroundColor Cyan
-dotnet publish src\RevitRequest.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o dist
-if ($LASTEXITCODE) { throw "CLI publish failed" }
+foreach ($app in 'RevitRequest.Gui', 'RevitRequest.Cli') {
+    Write-Host "== $app" -ForegroundColor Cyan
+    dotnet publish src\$app -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o dist
+    if ($LASTEXITCODE) { throw "$app publish failed" }
+}
 
-Write-Host "`nDone. Next: .\dist\revitrequest.exe install" -ForegroundColor Green
+Write-Host "`nDone. Start .\dist\RevitRequestGui.exe (or run .\dist\revitrequest.exe install for the CLI)." -ForegroundColor Green

@@ -9,6 +9,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitRequest.Cli", "src\Rev
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitRequest.Addin", "src\RevitRequest.Addin\RevitRequest.Addin.csproj", "{7455AF68-560A-46FC-A714-1F527EAF4477}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitRequest.Core", "src\RevitRequest.Core\RevitRequest.Core.csproj", "{00E3E441-C7B6-4E1F-88FC-A3EABBDF988C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitRequest.Gui", "src\RevitRequest.Gui\RevitRequest.Gui.csproj", "{13E615B6-E2E4-46B0-AAFD-6158BF25420D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,9 +30,19 @@ Global
 		{7455AF68-560A-46FC-A714-1F527EAF4477}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7455AF68-560A-46FC-A714-1F527EAF4477}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7455AF68-560A-46FC-A714-1F527EAF4477}.Release|Any CPU.Build.0 = Release|Any CPU
+		{00E3E441-C7B6-4E1F-88FC-A3EABBDF988C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{00E3E441-C7B6-4E1F-88FC-A3EABBDF988C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{00E3E441-C7B6-4E1F-88FC-A3EABBDF988C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{00E3E441-C7B6-4E1F-88FC-A3EABBDF988C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{13E615B6-E2E4-46B0-AAFD-6158BF25420D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{13E615B6-E2E4-46B0-AAFD-6158BF25420D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{13E615B6-E2E4-46B0-AAFD-6158BF25420D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{13E615B6-E2E4-46B0-AAFD-6158BF25420D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{FF471361-EEBF-4EAE-B9A1-5523B2893D23} = {01ED2600-74EB-47DC-AD07-7BBE3D78B7EC}
 		{7455AF68-560A-46FC-A714-1F527EAF4477} = {01ED2600-74EB-47DC-AD07-7BBE3D78B7EC}
+		{00E3E441-C7B6-4E1F-88FC-A3EABBDF988C} = {01ED2600-74EB-47DC-AD07-7BBE3D78B7EC}
+		{13E615B6-E2E4-46B0-AAFD-6158BF25420D} = {01ED2600-74EB-47DC-AD07-7BBE3D78B7EC}
 	EndGlobalSection
 EndGlobal

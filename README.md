@@ -3,6 +3,9 @@
 Batch **IFC**, **Navisworks NWC**, **PDF**, **DWG** and **Excel element lists** from `.rvt` files,
 **without opening the model in the Revit UI**. Everything it uses is free on top of the Revit you already have.
 
+Use the Windows app (`RevitRequestGui.exe`): pick files, tick boxes, click **Run export**.
+Or use the command line:
+
 ```
 revitrequest export "D:\Projects\Tower.rvt" --all --out D:\Exports
 ```
@@ -41,8 +44,9 @@ Cloud (ACC/BIM 360) models are not supported.
    ```powershell
    .\build.ps1
    ```
-   You get `dist\revitrequest.exe` and `dist\Addin\<year>\`. Copy the whole `dist` folder wherever you like.
-3. Register the add-in with every installed Revit:
+   You get `dist\RevitRequestGui.exe`, `dist\revitrequest.exe` and `dist\Addin\<year>\`. Copy the
+   whole `dist` folder wherever you like, but keep the `Addin` folder next to the `.exe` files.
+3. Register the add-in. The GUI does this automatically on the first export. For the CLI, run:
    ```powershell
    .\dist\revitrequest.exe install
    ```
@@ -50,7 +54,29 @@ Cloud (ACC/BIM 360) models are not supported.
    **Always Load**. Without this, the first background run waits on that prompt.
 5. Optional: install the free Navisworks NWC Export Utility for your Revit version(s).
 
-## Usage
+## Windows app
+
+Start `RevitRequestGui.exe`.
+
+**Export tab**
+1. **Revit models.** Use **Add files…** or **Add folder…** (searches subfolders, skips `*.0001.rvt`
+   backups), or drag files and folders onto the list. Each file shows the Revit version it was
+   saved in, which installed Revit will open it, and whether it is workshared. Files no installed
+   Revit can open are shown in red.
+2. **Export.** Tick IFC, Navisworks (NWC), PDF, DWG and/or Excel element list. Options only become
+   active when the export they apply to is ticked: sheet filter or View/Sheet set, 3D view, IFC
+   version, DWG setup, categories, combined PDF, type parameters, Revit version, timeout.
+3. **Output folder**, then **Run export**. The log shows progress live. When the run finishes, the
+   *Result* column shows OK, partial or failed for each file. **Cancel** stops Revit.
+
+Your choices and file list are remembered between sessions (`%AppData%\RevitRequest\gui-settings.json`).
+
+**Query elements tab** (no Revit needed)
+After an export with *Excel element list*, the element list is loaded here automatically. Pick a
+category and type conditions, one per line (`Level=Level 1`, `Type: Fire Rating~60`, `Width>800`).
+Optionally list columns. Results appear in a grid. **Save to Excel…** writes the full result.
+
+## Command line
 
 ```powershell
 # What version is this file? (instant, no Revit)
@@ -118,10 +144,12 @@ type parameter as `Type: <name>`. Values are Revit's display strings in the mode
 ## Project layout
 
 ```
-src/Shared/              job/result/element models shared by CLI and add-in (no dependencies)
+src/Shared/              job/result/element models shared by everything (no dependencies)
 src/RevitRequest.Addin/  Revit add-in: open in memory, export, element dump
-src/RevitRequest.Cli/    revitrequest.exe: info, export, query, install, Excel writer
-build.ps1                builds the add-in per Revit version + self-contained CLI into .\dist
+src/RevitRequest.Core/   file info, Revit launching, export orchestration, query, Excel writer
+src/RevitRequest.Gui/    RevitRequestGui.exe: Windows Forms app (Export + Query tabs)
+src/RevitRequest.Cli/    revitrequest.exe: info, export, query, install
+build.ps1                builds the add-in per Revit version + both self-contained apps into .\dist
 ```
 
 The add-in compiles against the free `Nice3point.Revit.Api.*` reference packages, so it builds on

@@ -10,10 +10,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="ClosedXML" Version="0.105.0" />
-    <PackageReference Include="OpenMcdf" Version="3.4.0" />
+    <ProjectReference Include="..\RevitRequest.Core\RevitRequest.Core.csproj" />
   </ItemGroup>
 </Project>

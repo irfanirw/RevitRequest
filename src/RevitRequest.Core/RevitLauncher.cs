@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using RevitRequest.Shared;
 
-namespace RevitRequest.Cli;
+namespace RevitRequest.Core;
 
 /// <summary>Finds installed Revit versions, registers the add-in, and runs a job in a background Revit session.</summary>
 public static class RevitLauncher
@@ -70,7 +70,8 @@ public static class RevitLauncher
         return manifest;
     }
 
-    public static JobResult Run(int version, string revitExe, ExportJob job, string jobPath, TimeSpan timeout)
+    public static JobResult Run(int version, string revitExe, ExportJob job, string jobPath, TimeSpan timeout,
+        Action<string> log, CancellationToken cancel = default)
     {
         Install(version);
         if (File.Exists(job.ResultPath)) File.Delete(job.ResultPath);
@@ -83,7 +84,7 @@ public static class RevitLauncher
         };
         psi.Environment[Names.JobEnvVar] = jobPath;
 
-        Console.WriteLine($"  Starting Revit {version} in background (log: {job.LogPath})");
+        log($"  Starting Revit {version} in background (log: {job.LogPath})");
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start Revit.");
         var sw = Stopwatch.StartNew();
         long logLen = 0;
@@ -91,15 +92,21 @@ public static class RevitLauncher
         while (!File.Exists(job.ResultPath))
         {
             if (proc.WaitForExit(2000)) break;
-            logLen = Tail(job.LogPath, logLen);
+            logLen = Tail(job.LogPath, logLen, log);
+            if (cancel.IsCancellationRequested)
+            {
+                log("  Cancelled; stopping Revit.");
+                Kill(proc);
+                return new JobResult { FatalError = "Cancelled by user." };
+            }
             if (sw.Elapsed > timeout)
             {
-                Console.Error.WriteLine($"  Timed out after {timeout.TotalMinutes:0} min; stopping Revit.");
+                log($"  Timed out after {timeout.TotalMinutes:0} min; stopping Revit.");
                 Kill(proc);
                 break;
             }
         }
-        Tail(job.LogPath, logLen);
+        Tail(job.LogPath, logLen, log);
 
         // Add-in posts "Exit Revit"; give it a moment, then make sure the process is gone.
         if (!proc.WaitForExit(60_000)) Kill(proc);
@@ -111,7 +118,7 @@ public static class RevitLauncher
                                            "open Revit once normally and choose 'Always Load' for RevitRequest." };
     }
 
-    static long Tail(string path, long from)
+    static long Tail(string path, long from, Action<string> log)
     {
         try
         {
@@ -121,7 +128,7 @@ public static class RevitLauncher
             fs.Seek(from, SeekOrigin.Begin);
             using var sr = new StreamReader(fs);
             foreach (var line in sr.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                Console.WriteLine("    | " + line.TrimEnd());
+                log("    | " + line.TrimEnd());
             return fs.Length;
         }
         catch (IOException) { return from; }

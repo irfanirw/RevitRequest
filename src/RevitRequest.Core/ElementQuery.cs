@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using RevitRequest.Shared;
 
-namespace RevitRequest.Cli;
+namespace RevitRequest.Core;
 
 /// <summary>
 /// Offline query over an exported elements.json: no Revit needed once the model has been read once.

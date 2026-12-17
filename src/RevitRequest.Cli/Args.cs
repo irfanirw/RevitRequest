@@ -1,3 +1,5 @@
+using RevitRequest.Core;
+
 namespace RevitRequest.Cli;
 
 /// <summary>Tiny argument parser: positional values plus --flag and --key value (repeatable, comma lists).</summary>
@@ -38,4 +40,3 @@ public sealed class Args
     public int? Int(string name) => Get(name) is { } s ? (int.TryParse(s, out var n) ? n : throw new UsageException($"--{name} must be a number.")) : null;
 }
 
-public sealed class UsageException(string message) : Exception(message);

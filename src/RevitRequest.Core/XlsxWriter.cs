@@ -1,7 +1,7 @@
 using ClosedXML.Excel;
 using RevitRequest.Shared;
 
-namespace RevitRequest.Cli;
+namespace RevitRequest.Core;
 
 public static class XlsxWriter
 {

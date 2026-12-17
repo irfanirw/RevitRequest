@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using OpenMcdf;
 
-namespace RevitRequest.Cli;
+namespace RevitRequest.Core;
 
 /// <summary>
 /// Reads the small BasicFileInfo stream inside an .rvt/.rfa (an OLE compound file) without Revit.
