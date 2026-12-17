@@ -228,6 +228,9 @@ public static class Theme
             case SplitContainer sc:
                 sc.BackColor = p.Border; // the splitter bar
                 break;
+            case ListBox lb:     // includes CheckedListBox
+                lb.BackColor = p.Window;
+                break;
             case GroupBox:
             case Panel:          // includes TableLayoutPanel, FlowLayoutPanel, SplitterPanel
             case UserControl:

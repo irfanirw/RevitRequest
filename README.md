@@ -89,7 +89,10 @@ Your choices and file list are remembered between sessions (`%AppData%\RevitRequ
 **Query elements tab** (no Revit needed)
 After an export with *Excel element list*, the element list is loaded here automatically. Pick a
 category and type conditions, one per line (`Level=Level 1`, `Type: Fire Rating~60`, `Width>800`).
-Optionally list columns. Results appear in a grid. **Save to Excel…** writes the full result.
+To pick columns, click **Choose…** next to *Columns*. A pop-up lists every parameter in the chosen
+category, each with a tick box. You can search them, show only instance or only type parameters, and hide
+parameters that have no values. The right side of the pop-up sets the column order (*Move up* / *Move down*).
+Tick nothing to get the default columns. Results appear in a grid. **Save to Excel…** writes the full result.
 
 **RevCode (C#) tab**
 Write your own C# against the Revit API and run it on every model in the Export list. The script

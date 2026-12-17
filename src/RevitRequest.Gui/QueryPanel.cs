@@ -17,7 +17,9 @@ public sealed class QueryPanel : UserControl
     {
         Multiline = true, Height = 64, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true,
     };
-    readonly TextBox _columns = new() { Dock = DockStyle.Fill, PlaceholderText = "All (one category) / basic columns — or e.g. Mark, Level, Type: Fire Rating" };
+    readonly TextBox _columns = new() { Dock = DockStyle.Fill, ReadOnly = true, Cursor = Cursors.Hand, PlaceholderText = "Default: all parameters (one category) or basic columns — click Choose… to tick the ones you want" };
+    readonly Button _chooseColumns = new() { Text = "Choose…", AutoSize = true, MinimumSize = new Size(110, 0) };
+    List<string> _selectedColumns = new();
     readonly Button _runQuery = new() { Text = "Run query", AutoSize = true, MinimumSize = new Size(110, 0) };
     readonly Button _save = new() { Text = "Save to Excel…", AutoSize = true, MinimumSize = new Size(110, 0), Enabled = false };
     readonly Label _count = new() { AutoSize = true, Padding = new Padding(8, 8, 0, 0) };
@@ -60,7 +62,7 @@ public sealed class QueryPanel : UserControl
         };
         Theme.SetTone(help, Tone.Subtle);
         Row(form, "Where:", _where, help);
-        Row(form, "Columns:", _columns, null);
+        Row(form, "Columns:", _columns, _chooseColumns);
         root.Controls.Add(form, 0, 0);
 
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false };
@@ -72,6 +74,13 @@ public sealed class QueryPanel : UserControl
         _path.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await LoadFileAsync(); } };
         _path.Leave += async (_, _) => { if (_set == null || !SamePath(_loadedPath, FilePath)) await LoadFileAsync(); };
         _runQuery.Click += (_, _) => RunQuery();
+        _chooseColumns.Click += (_, _) => ChooseColumns();
+        _columns.Click += (_, _) => ChooseColumns();
+        _columns.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode is Keys.Enter or Keys.Space) { e.SuppressKeyPress = true; ChooseColumns(); }
+            else if (e.KeyCode is Keys.Delete or Keys.Back) { e.SuppressKeyPress = true; SetColumns(new()); }
+        };
         _save.Click += async (_, _) => await Save();
         _category.SelectedIndexChanged += (_, _) => { if (_set != null) RunQuery(); };
     }
@@ -128,8 +137,37 @@ public sealed class QueryPanel : UserControl
         catch (UsageException ex) { MessageBox.Show(this, ex.Message, "RevitRequest", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
-    List<string> UserColumns() =>
-        _columns.Text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+    List<string> UserColumns() => _selectedColumns.ToList();
+
+    void SetColumns(List<string> columns)
+    {
+        _selectedColumns = columns;
+        _columns.Text = string.Join(", ", columns);
+        if (_set != null) RunQuery();
+    }
+
+    void ChooseColumns()
+    {
+        if (_set == null) { MessageBox.Show(this, "Choose an element list first, so the parameters can be listed.", "RevitRequest"); return; }
+        var category = _category.SelectedItem as string;
+        var elements = category == null || category == AllCategories
+            ? _set.Elements
+            : _set.Elements.Where(e => string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        var filled = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in elements)
+            foreach (var kv in e.Parameters)
+                filled[kv.Key] = filled.GetValueOrDefault(kv.Key) + (string.IsNullOrWhiteSpace(kv.Value) ? 0 : 1);
+        var basic = BasicColumns.Skip(1).Select(b => new ColumnPicker.Choice(b,
+            elements.Count(e => !string.IsNullOrWhiteSpace(ElementQuery.Field(e, b))), elements.Count, true));
+        var parameters = filled
+            .Where(kv => !BasicColumns.Contains(kv.Key, StringComparer.OrdinalIgnoreCase))
+            .OrderBy(kv => kv.Key.StartsWith("Type: ") ? 1 : 0).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new ColumnPicker.Choice(kv.Key, kv.Value, elements.Count, true));
+
+        using var dlg = new ColumnPicker(basic.Concat(parameters), _selectedColumns, elements.Count, category ?? AllCategories);
+        if (dlg.ShowDialog(this) == DialogResult.OK) SetColumns(dlg.Selected);
+    }
 
     List<string> Columns(bool singleCategory)
     {
