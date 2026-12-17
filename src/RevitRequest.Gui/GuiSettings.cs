@@ -29,6 +29,7 @@ public sealed class GuiSettings
     [DataMember] public string RevCodeScript { get; set; }
     [DataMember] public string RevCodeFile { get; set; }
     [DataMember] public bool RevCodeSaveCopy { get; set; }
+    [DataMember] public ThemeMode Theme { get; set; }
 
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevitRequest", "gui-settings.json");

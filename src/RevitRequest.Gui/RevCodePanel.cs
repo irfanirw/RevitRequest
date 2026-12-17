@@ -17,23 +17,23 @@ public sealed class RevCodePanel : UserControl
     readonly Button _run = new() { Text = "▶  Run on models (F5)", AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
     readonly Button _cancel = new() { Text = "Cancel", AutoSize = true, Enabled = false };
     readonly CheckBox _saveCopy = new() { Text = "Save modified models as copies (<model>_RevCode.rvt)", AutoSize = true, Padding = new Padding(8, 4, 0, 0) };
-    readonly Label _target = new() { AutoSize = true, ForeColor = SystemColors.GrayText, Padding = new Padding(8, 7, 0, 0) };
+    readonly Label _target = new() { AutoSize = true, Padding = new Padding(8, 7, 0, 0) };
 
     readonly TextBox _editor = new()
     {
         Multiline = true, AcceptsReturn = true, AcceptsTab = true, WordWrap = false, ScrollBars = ScrollBars.Both,
         Dock = DockStyle.Fill, Font = new Font("Consolas", 10.5f), MaxLength = 0, HideSelection = false,
     };
-    readonly Label _caret = new() { AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(0, 3, 6, 3), ForeColor = SystemColors.GrayText };
-    readonly Label _fileLabel = new() { AutoSize = true, Dock = DockStyle.Left, Padding = new Padding(4, 3, 0, 3), ForeColor = SystemColors.GrayText };
+    readonly Label _caret = new() { AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(0, 3, 6, 3) };
+    readonly Label _fileLabel = new() { AutoSize = true, Dock = DockStyle.Left, Padding = new Padding(4, 3, 0, 3) };
 
     readonly ListView _problems = new() { View = View.Details, FullRowSelect = true, Dock = DockStyle.Fill, GridLines = true, HideSelection = false };
     readonly TextBox _output = new()
     {
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
-        Font = new Font("Consolas", 9f), BackColor = SystemColors.Window,
+        Font = new Font("Consolas", 9f),
     };
-    readonly TabControl _bottom = new() { Dock = DockStyle.Fill };
+    readonly FlatTabs _bottom = new() { Dock = DockStyle.Fill };
     readonly Label _status = new() { AutoSize = true, Padding = new Padding(8, 8, 0, 0) };
 
     string _filePath;
@@ -44,6 +44,9 @@ public sealed class RevCodePanel : UserControl
     {
         _host = host;
         BuildLayout();
+        Theme.SetTone(_target, Tone.Subtle);
+        Theme.SetTone(_caret, Tone.Subtle);
+        Theme.SetTone(_fileLabel, Tone.Subtle);
 
         foreach (var (name, _) in RevCodeTemplates.All) _template.Items.Add(name);
         foreach (var v in host.InstalledRevits.Keys.OrderByDescending(v => v)) _compileFor.Items.Add(v);
@@ -51,6 +54,7 @@ public sealed class RevCodePanel : UserControl
         if (host.InstalledRevits.Count == 0)
         {
             _check.Enabled = _run.Enabled = false;
+            Theme.SetTone(_status, Tone.Warning);
             _status.Text = "No Revit installed: scripts can be written and saved, but checking and running need Revit's API.";
         }
 
@@ -95,6 +99,7 @@ public sealed class RevCodePanel : UserControl
             Lbl("Compile for Revit:"), _compileFor, _check, _run, _cancel,
         ]);
         _run.Font = new Font(Font, FontStyle.Bold);
+        _run.Tag = "primary";
 
         var bar2 = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         bar2.Controls.AddRange([_saveCopy, _target, _status]);
@@ -111,11 +116,8 @@ public sealed class RevCodePanel : UserControl
         _problems.Columns.Add("Col", 45);
         _problems.Columns.Add("Code", 70);
         _problems.Columns.Add("Message", 800);
-        var problemsPage = new TabPage("Problems");
-        problemsPage.Controls.Add(_problems);
-        var outputPage = new TabPage("Output");
-        outputPage.Controls.Add(_output);
-        _bottom.TabPages.AddRange([problemsPage, outputPage]);
+        _bottom.AddPage("Problems", _problems, Padding.Empty);
+        _bottom.AddPage("Output", _output, Padding.Empty);
 
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = 6 };
         split.Panel1.Controls.Add(editorPanel);
@@ -237,14 +239,14 @@ public sealed class RevCodePanel : UserControl
             _status.Text = result.Success
                 ? $"✓ No errors for Revit {ver}" + (warnings > 0 ? $" ({warnings} warning(s))" : "") + $"  ·  {sw.ElapsedMilliseconds} ms"
                 : $"✗ {errors} error(s) for Revit {ver}. Double-click a problem to jump to it.";
-            _status.ForeColor = result.Success ? Color.ForestGreen : Color.Firebrick;
+            Theme.SetTone(_status, result.Success ? Tone.Success : Tone.Error);
             if (!result.Success) _bottom.SelectedIndex = 0;
             return result.Success;
         }
         catch (Exception ex)
         {
             _status.Text = "Could not compile: " + ex.Message;
-            _status.ForeColor = Color.Firebrick;
+            Theme.SetTone(_status, Tone.Error);
             return false;
         }
         finally { _check.Enabled = _host.InstalledRevits.Count > 0; }
@@ -256,11 +258,9 @@ public sealed class RevCodePanel : UserControl
         _problems.Items.Clear();
         foreach (var d in diags)
         {
-            var item = new ListViewItem([d.Severity == "error" ? "✗ error" : "⚠ warning", d.Line.ToString(), d.Column.ToString(), d.Code, d.Message])
-            {
-                Tag = d,
-                ForeColor = d.Severity == "error" ? Color.Firebrick : Color.DarkOrange,
-            };
+            var item = new ListViewItem([d.Severity == "error" ? "✗ error" : "⚠ warning", d.Line.ToString(), d.Column.ToString(), d.Code, d.Message]) { Tag = d };
+            Theme.SetTone(item.SubItems[0], d.Severity == "error" ? Tone.Error : Tone.Warning);
+            item.UseItemStyleForSubItems = false;
             _problems.Items.Add(item);
         }
         _problems.EndUpdate();
@@ -296,14 +296,14 @@ public sealed class RevCodePanel : UserControl
             _status.Text = summary.Success
                 ? $"✓ Ran on {summary.Files.Count} model(s) in {sw.Elapsed:h\\:mm\\:ss}."
                 : $"Finished in {sw.Elapsed:h\\:mm\\:ss} with problems. See Output.";
-            _status.ForeColor = summary.Success ? Color.ForestGreen : Color.DarkOrange;
+            Theme.SetTone(_status, summary.Success ? Tone.Success : Tone.Warning);
             if (!_cts.IsCancellationRequested && summary.Files.Any(f => f.Outputs.Count > 0) &&
                 MessageBox.Show(this, _status.Text + "\n\nOpen the output folder?", "RevCode", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                 _host.OpenFolder(summary.OutputDirectory);
         }
         catch (OperationCanceledException) { _status.Text = "Cancelled."; }
-        catch (UsageException ex) { Log(ex.Message); _status.Text = ex.Message.Split('\n')[0]; _status.ForeColor = Color.Firebrick; }
-        catch (Exception ex) { Log("ERROR: " + ex); _status.Text = "Failed: " + ex.Message; _status.ForeColor = Color.Firebrick; }
+        catch (UsageException ex) { Log(ex.Message); _status.Text = ex.Message.Split('\n')[0]; Theme.SetTone(_status, Tone.Error); }
+        catch (Exception ex) { Log("ERROR: " + ex); _status.Text = "Failed: " + ex.Message; Theme.SetTone(_status, Tone.Error); }
         finally
         {
             SetRunning(false);
@@ -318,7 +318,7 @@ public sealed class RevCodePanel : UserControl
         _run.Enabled = _check.Enabled = _template.Enabled = _open.Enabled = !running;
         _cancel.Enabled = running;
         _editor.ReadOnly = running;
-        if (running) { _status.Text = "Running in a hidden Revit session…"; _status.ForeColor = SystemColors.ControlText; }
+        if (running) { _status.Text = "Running in a hidden Revit session…"; Theme.SetTone(_status, Tone.Normal); }
     }
 
     void Log(string line)

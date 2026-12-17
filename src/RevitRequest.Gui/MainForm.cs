@@ -46,14 +46,15 @@ public sealed class MainForm : Form, IRunHost
     readonly TextBox _log = new()
     {
         Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
-        Font = new Font("Consolas", 9f), BackColor = SystemColors.Window,
+        Font = new Font("Consolas", 9f),
     };
 
     readonly QueryPanel _query = new() { Dock = DockStyle.Fill };
     readonly RevCodePanel _revCode;
-    TabPage _exportPage;
+    Panel _exportPage;
     bool _busy;
-    readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
+    readonly ToolStripDropDownButton _themeButton = new() { Alignment = ToolStripItemAlignment.Right };
+    readonly FlatTabs _tabs = new() { Dock = DockStyle.Fill };
     readonly Dictionary<int, string> _installed = SafeInstalled();
     readonly GuiSettings _settings = GuiSettings.Load();
     CancellationTokenSource _cts;
@@ -67,19 +68,18 @@ public sealed class MainForm : Form, IRunHost
         Size = new Size(1100, 860);
         MinimumSize = new Size(900, 700);
 
-        _exportPage = new TabPage("Export") { Padding = new Padding(6) };
-        _exportPage.Controls.Add(BuildExportLayout());
-        var queryPage = new TabPage("Query elements") { Padding = new Padding(6) };
-        queryPage.Controls.Add(_query);
+        _exportPage = _tabs.AddPage("Export", BuildExportLayout());
+        _tabs.AddPage("Query elements", _query);
         _revCode = new RevCodePanel(this) { Dock = DockStyle.Fill };
-        var revCodePage = new TabPage("RevCode (C#)") { Padding = new Padding(6) };
-        revCodePage.Controls.Add(_revCode);
-        _tabs.TabPages.AddRange([_exportPage, queryPage, revCodePage]);
+        _tabs.AddPage("RevCode (C#)", _revCode);
 
-        var statusStrip = new StatusStrip();
+        var statusStrip = new StatusStrip { SizingGrip = false };
         statusStrip.Items.Add(new ToolStripStatusLabel(_installed.Count == 0
             ? "No Revit 2022+ found in Program Files\\Autodesk — exporting needs an installed, licensed Revit. Querying still works."
-            : "Installed Revit: " + string.Join(", ", _installed.Keys)));
+            : "Installed Revit: " + string.Join(", ", _installed.Keys)) { Spring = true, TextAlign = ContentAlignment.MiddleLeft });
+        foreach (var mode in Enum.GetValues<ThemeMode>())
+            _themeButton.DropDownItems.Add(new ToolStripMenuItem(mode.ToString(), null, (_, _) => SetTheme(mode)) { Tag = mode });
+        statusStrip.Items.Add(_themeButton);
 
         Controls.Add(_tabs);
         Controls.Add(statusStrip);
@@ -87,6 +87,26 @@ public sealed class MainForm : Form, IRunHost
         WireEvents();
         ApplySettings();
         UpdateEnabled();
+
+        Theme.Changed += () => { if (!IsDisposed) Theme.Apply(this); };
+        HandleCreated += (_, _) => Theme.Apply(this); // also sets the dark title bar, which needs a window handle
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnSystemThemeMaybeChanged;
+        Disposed += (_, _) => Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemThemeMaybeChanged;
+        SetTheme(_settings.Theme);
+    }
+
+    void SetTheme(ThemeMode mode)
+    {
+        _settings.Theme = mode;
+        _themeButton.Text = $"Theme: {mode}" + (mode == ThemeMode.System ? $" ({(Theme.SystemPrefersDark() ? "dark" : "light")})" : "");
+        foreach (ToolStripMenuItem item in _themeButton.DropDownItems) item.Checked = (ThemeMode)item.Tag == mode;
+        Theme.Set(mode);
+    }
+
+    void OnSystemThemeMaybeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if (Theme.Mode == ThemeMode.System && e.Category == Microsoft.Win32.UserPreferenceCategory.General)
+            BeginInvoke(() => SetTheme(ThemeMode.System));
     }
 
     // ---------------------------------------------------------------- layout
@@ -163,6 +183,7 @@ public sealed class MainForm : Form, IRunHost
         // Run
         var runRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = false, Padding = new Padding(0, 4, 0, 4) };
         _run.Font = new Font(Font, FontStyle.Bold);
+        _run.Tag = "primary";
         runRow.Controls.AddRange([_run, _cancel, _progress, _status]);
         root.Controls.Add(runRow, 0, 3);
 
@@ -242,7 +263,7 @@ public sealed class MainForm : Form, IRunHost
         var item = new ListViewItem([Path.GetFileName(path), saved, opens, ws, Path.GetDirectoryName(path), ""]) { Tag = path };
         if (problem)
         {
-            item.ForeColor = Color.Firebrick;
+            Theme.SetTone(item, Tone.Error);
             item.ToolTipText = "No installed Revit can open this file (needs the same or a newer version).";
         }
         return item;
@@ -295,7 +316,7 @@ public sealed class MainForm : Form, IRunHost
 
         if (!TryBeginRun(_exportPage)) return;
         var req = BuildRequest();
-        foreach (ListViewItem i in _files.Items) { i.SubItems[5].Text = "Waiting…"; i.SubItems[5].ForeColor = SystemColors.WindowText; }
+        foreach (ListViewItem i in _files.Items) { i.SubItems[5].Text = "Waiting…"; Theme.SetTone(i.SubItems[5], Tone.Subtle); i.UseItemStyleForSubItems = false; }
         _log.Clear();
         SetRunning(true);
         _cts = new CancellationTokenSource();
@@ -339,11 +360,11 @@ public sealed class MainForm : Form, IRunHost
         foreach (ListViewItem i in _files.Items)
         {
             var cell = i.SubItems[5];
-            if (!byFile.TryGetValue((string)i.Tag, out var fr)) { cell.Text = "Skipped / not run"; cell.ForeColor = Color.Firebrick; }
-            else if (!fr.Opened) { cell.Text = "Could not open"; cell.ForeColor = Color.Firebrick; }
-            else if (fr.Errors.Count > 0) { cell.Text = $"{fr.Outputs.Count} ok, {fr.Errors.Count} failed"; cell.ForeColor = Color.DarkOrange; }
-            else { cell.Text = $"OK ({fr.Outputs.Count} files)"; cell.ForeColor = Color.ForestGreen; }
             i.UseItemStyleForSubItems = false;
+            if (!byFile.TryGetValue((string)i.Tag, out var fr)) { cell.Text = "Skipped / not run"; Theme.SetTone(cell, Tone.Error); }
+            else if (!fr.Opened) { cell.Text = "Could not open"; Theme.SetTone(cell, Tone.Error); }
+            else if (fr.Errors.Count > 0) { cell.Text = $"{fr.Outputs.Count} ok, {fr.Errors.Count} failed"; Theme.SetTone(cell, Tone.Warning); }
+            else { cell.Text = $"OK ({fr.Outputs.Count} files)"; Theme.SetTone(cell, Tone.Success); }
         }
     }
 
@@ -377,15 +398,15 @@ public sealed class MainForm : Form, IRunHost
         if (_busy) { Warn("Something is already running. Wait for it to finish or cancel it."); return false; }
         _busy = true;
         // Lock every tab except the one running, so the model list and options can't change mid-run.
-        foreach (TabPage page in _tabs.TabPages)
-            if (!page.Contains(owner) && page != owner) page.Enabled = false;
+        for (var i = 0; i < _tabs.Pages.Count; i++)
+            if (!_tabs.Pages[i].Contains(owner) && _tabs.Pages[i] != owner) _tabs.SetPageEnabled(i, false);
         return true;
     }
 
     public void EndRun()
     {
         _busy = false;
-        foreach (TabPage page in _tabs.TabPages) page.Enabled = true;
+        for (var i = 0; i < _tabs.Pages.Count; i++) _tabs.SetPageEnabled(i, true);
     }
 
     void IRunHost.OpenFolder(string path) => OpenFolder(path);
@@ -469,7 +490,7 @@ public sealed class MainForm : Form, IRunHost
 
     static GroupBox Group(string title, Control content, bool fill = false)
     {
-        var g = new GroupBox { Text = title, Dock = DockStyle.Fill, Padding = new Padding(8) };
+        var g = new ThemedGroupBox { Text = title, Dock = DockStyle.Fill, Padding = new Padding(8) };
         if (!fill) { g.AutoSize = true; g.AutoSizeMode = AutoSizeMode.GrowAndShrink; }
         content.Dock = DockStyle.Fill;
         g.Controls.Add(content);

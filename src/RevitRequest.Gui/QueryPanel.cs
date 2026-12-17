@@ -25,7 +25,7 @@ public sealed class QueryPanel : UserControl
     {
         Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-        RowHeadersVisible = false, BackgroundColor = SystemColors.Window,
+        RowHeadersVisible = false,
     };
 
     ModelElements _set;
@@ -52,12 +52,13 @@ public sealed class QueryPanel : UserControl
         Row(form, "Category:", _category, null);
         var help = new Label
         {
-            AutoSize = true, ForeColor = SystemColors.GrayText, Margin = new Padding(3, 4, 3, 3),
+            AutoSize = true, Margin = new Padding(3, 4, 3, 3),
             Text = "One condition per line, all must match:\n" +
                    "  Level=Level 1     Mark!=D01     Comments~demolish\n" +
                    "  Width>800     Area<10     Mark?  (has a value)\n" +
                    "Type parameters: Type: Fire Rating=60",
         };
+        Theme.SetTone(help, Tone.Subtle);
         Row(form, "Where:", _where, help);
         Row(form, "Columns:", _columns, null);
         root.Controls.Add(form, 0, 0);
