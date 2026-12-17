@@ -19,11 +19,7 @@ public sealed class RevCodePanel : UserControl
     readonly CheckBox _saveCopy = new() { Text = "Save modified models as copies (<model>_RevCode.rvt)", AutoSize = true, Padding = new Padding(8, 4, 0, 0) };
     readonly Label _target = new() { AutoSize = true, Padding = new Padding(8, 7, 0, 0) };
 
-    readonly TextBox _editor = new()
-    {
-        Multiline = true, AcceptsReturn = true, AcceptsTab = true, WordWrap = false, ScrollBars = ScrollBars.Both,
-        Dock = DockStyle.Fill, Font = new Font("Consolas", 10.5f), MaxLength = 0, HideSelection = false,
-    };
+    readonly CodeEditor _editor = new() { Dock = DockStyle.Fill };
     readonly Label _caret = new() { AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(0, 3, 6, 3) };
     readonly Label _fileLabel = new() { AutoSize = true, Dock = DockStyle.Left, Padding = new Padding(4, 3, 0, 3) };
 
@@ -64,7 +60,8 @@ public sealed class RevCodePanel : UserControl
         _check.Click += async (_, _) => await CheckAsync();
         _run.Click += async (_, _) => await RunAsync();
         _cancel.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Cancelling — stopping Revit…"; };
-        _editor.TextChanged += (_, _) => { _dirty = true; UpdateCaret(); };
+        _editor.CodeChanged += (_, _) => { _dirty = true; UpdateCaret(); };
+        _compileFor.SelectedIndexChanged += (_, _) => _editor.RevitVersion = _compileFor.SelectedItem as int?;
         _editor.KeyDown += EditorKeyDown;
         _editor.KeyUp += (_, _) => UpdateCaret();
         _editor.MouseUp += (_, _) => UpdateCaret();
@@ -78,8 +75,8 @@ public sealed class RevCodePanel : UserControl
 
     public string Code
     {
-        get => _editor.Text;
-        set { _editor.Text = (value ?? "").Replace("\r\n", "\n").Replace("\n", "\r\n"); _dirty = false; UpdateCaret(); }
+        get => _editor.CodeForSave;
+        set { _editor.SetCode(value); _dirty = false; UpdateCaret(); }
     }
     public bool SaveCopy { get => _saveCopy.Checked; set => _saveCopy.Checked = value; }
     public string ScriptFile { get => _filePath; set { _filePath = File.Exists(value) ? value : null; _fileLabel.Text = _filePath ?? "(unsaved script)"; } }
@@ -135,7 +132,6 @@ public sealed class RevCodePanel : UserControl
     {
         if (e.KeyCode == Keys.F5) { e.SuppressKeyPress = true; _ = RunAsync(); return; }
         if (e.KeyCode == Keys.F6) { e.SuppressKeyPress = true; _ = CheckAsync(); return; }
-        if (e.Control && e.KeyCode == Keys.A) { e.SuppressKeyPress = true; _editor.SelectAll(); return; }
         if (e.Control && e.KeyCode == Keys.S) { e.SuppressKeyPress = true; SaveScript(); return; }
         if (e.KeyCode == Keys.Tab && !e.Shift && _editor.SelectionLength == 0)
         {
@@ -205,7 +201,7 @@ public sealed class RevCodePanel : UserControl
     void SaveScript()
     {
         if (_filePath == null) { SaveScriptAs(); return; }
-        File.WriteAllText(_filePath, _editor.Text);
+        File.WriteAllText(_filePath, _editor.CodeForSave);
         _dirty = false;
         UpdateCaret();
     }
@@ -214,7 +210,7 @@ public sealed class RevCodePanel : UserControl
     {
         using var dlg = new SaveFileDialog { Title = "Save RevCode script", Filter = "C# script (*.cs)|*.cs", DefaultExt = "cs", FileName = Path.GetFileName(_filePath ?? "MyRevCode.cs") };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        File.WriteAllText(dlg.FileName, _editor.Text);
+        File.WriteAllText(dlg.FileName, _editor.CodeForSave);
         ScriptFile = dlg.FileName;
         _dirty = false;
         UpdateCaret();
@@ -254,6 +250,7 @@ public sealed class RevCodePanel : UserControl
 
     void ShowProblems(List<RevCodeDiagnostic> diags)
     {
+        _editor.SetDiagnostics(diags);
         _problems.BeginUpdate();
         _problems.Items.Clear();
         foreach (var d in diags)

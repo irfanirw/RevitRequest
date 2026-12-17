@@ -102,7 +102,11 @@ runs in the same hidden Revit session as the exports.
 - **Save modified models as copies.** When ticked, a model the script changed is saved as
   `<model>_RevCode.rvt` in the output folder. When unticked, changes are discarded. Originals are
   never overwritten.
-- Open/Save `.cs` files. The editor keeps indentation, Tab inserts 4 spaces, Ctrl+S saves.
+- **Editor.** C# syntax colouring that follows the light/dark theme: keywords, types, methods, strings,
+  numbers and comments. `#if REVIT…` blocks that don't apply to the selected Revit version are greyed
+  out. After Check, compile errors get a red wavy underline in the code.
+- Open/Save `.cs` files. Auto-indent; Tab inserts 4 spaces. Ctrl+S save, Ctrl+Z / Ctrl+Y undo/redo,
+  Ctrl+/ toggle comment, Ctrl+mouse wheel zoom. Paste is always plain text.
 
 ## RevCode scripts
 

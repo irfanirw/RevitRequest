@@ -31,8 +31,26 @@ public sealed record Palette(
     Color Warning,
     Color Error);
 
+/// <summary>Code colours for the RevCode editor.</summary>
+public sealed record SyntaxPalette(Color Plain, Color Keyword, Color ControlKeyword, Color Type, Color Method,
+    Color String, Color Number, Color Comment, Color Preprocessor, Color Disabled);
+
 public static class Theme
 {
+    /// <summary>Editor colours on the dark theme (VS Code "Dark+" style).</summary>
+    public static readonly SyntaxPalette DarkSyntax = new(
+        Plain: Hex("#D4D4D4"), Keyword: Hex("#569CD6"), ControlKeyword: Hex("#C586C0"), Type: Hex("#4EC9B0"),
+        Method: Hex("#DCDCAA"), String: Hex("#CE9178"), Number: Hex("#B5CEA8"), Comment: Hex("#6A9955"),
+        Preprocessor: Hex("#9B9B9B"), Disabled: Hex("#6B6B6B"));
+
+    /// <summary>Editor colours on the light theme (Visual Studio light style).</summary>
+    public static readonly SyntaxPalette LightSyntax = new(
+        Plain: Hex("#1F1F1F"), Keyword: Hex("#0000FF"), ControlKeyword: Hex("#8F08C4"), Type: Hex("#2B91AF"),
+        Method: Hex("#74531F"), String: Hex("#A31515"), Number: Hex("#098658"), Comment: Hex("#008000"),
+        Preprocessor: Hex("#808080"), Disabled: Hex("#A0A0A0"));
+
+    public static SyntaxPalette Syntax => Current.IsDark ? DarkSyntax : LightSyntax;
+
     /// <summary>Dark theme, code-editor style. Change these to match another color scheme.</summary>
     public static readonly Palette Dark = new(
         IsDark: true,
@@ -164,6 +182,9 @@ public static class Theme
                 cb.FlatAppearance.BorderColor = p.SubtleText;
                 cb.BackColor = Color.Transparent;
                 break;
+            case CodeEditor ce:
+                ce.ApplyTheme();
+                break;
             case TextBox tb:
                 tb.BackColor = tb.ReadOnly && !tb.Multiline ? p.Surface : (tb.Multiline ? p.Window : p.Input);
                 tb.BorderStyle = BorderStyle.FixedSingle;
@@ -276,7 +297,7 @@ public static class Theme
 
     static void DarkScrollbars(Control c)
     {
-        if (c is not (TextBox { Multiline: true } or ListView or DataGridView or TreeView)) return;
+        if (c is not (TextBox { Multiline: true } or RichTextBox or ListView or DataGridView or TreeView)) return;
         void Set() { try { SetWindowTheme(c.Handle, Current.IsDark ? "DarkMode_Explorer" : "Explorer", null); } catch { } }
         if (c.IsHandleCreated) Set(); else c.HandleCreated += (_, _) => Set();
     }

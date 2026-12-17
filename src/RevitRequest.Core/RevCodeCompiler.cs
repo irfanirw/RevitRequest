@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.Emit;
 
 namespace RevitRequest.Core;
 
-public sealed record RevCodeDiagnostic(string Severity, string Code, int Line, int Column, string Message)
+public sealed record RevCodeDiagnostic(string Severity, string Code, int Line, int Column, string Message, int EndLine = 0, int EndColumn = 0)
 {
     public override string ToString() => $"({Line},{Column}) {Severity} {Code}: {Message}";
 }
@@ -73,7 +73,8 @@ public static class RevCodeCompiler
             {
                 var pos = d.Location.GetMappedLineSpan();
                 return new RevCodeDiagnostic(d.Severity == DiagnosticSeverity.Error ? "error" : "warning", d.Id,
-                    pos.StartLinePosition.Line + 1, pos.StartLinePosition.Character + 1, d.GetMessage());
+                    pos.StartLinePosition.Line + 1, pos.StartLinePosition.Character + 1, d.GetMessage(),
+                    pos.EndLinePosition.Line + 1, pos.EndLinePosition.Character + 1);
             })
             .OrderBy(d => d.Severity == "error" ? 0 : 1).ThenBy(d => d.Line).ToList();
 
