@@ -9,6 +9,7 @@ USAGE
   revitrequest info    <file.rvt|folder>...                 Revit version & worksharing (no Revit needed)
   revitrequest export  <file.rvt|folder>... [options]       Run exports in a hidden Revit session
   revitrequest query   <model.elements.json> [options]      Filter an exported element list (no Revit needed)
+  revitrequest sheets  <file.rvt|folder>... [--refresh]     List sheets & sheet sets (cached; reads with Revit if needed)
   revitrequest revcode <file.rvt|folder>... --script <file.cs> [--save-copy] [--out dir]
                                                             Run your own C# on each model (see RevCode below)
   revitrequest revcode --check --script <file.cs> [--revit 2025]   Compile only, show errors
@@ -61,6 +62,7 @@ try
         "info" => Commands.Info(new Args(rest)),
         "export" => Commands.Export(new Args(rest, "ifc", "nwc", "pdf", "dwg", "xlsx", "all", "pdf-combine", "no-type-params", "keep-revit-open")),
         "query" => Commands.Query(new Args(rest)),
+        "sheets" => Commands.Sheets(new Args(rest, "refresh", "keep-revit-open")),
         "revcode" => Commands.RevCode(new Args(rest, "save-copy", "check", "keep-revit-open", "ifc", "nwc", "pdf", "dwg", "xlsx", "pdf-combine")),
         "install" => Commands.Install(new Args(rest)),
         "revits" => Commands.Revits(),
@@ -198,6 +200,33 @@ static class Commands
         foreach (var s in shown) Console.WriteLine(string.Join("  ", s.Select((v, i) => Fit(v, widths[i]))));
         Console.WriteLine($"\n{rows.Count} element(s){(rows.Count > limit ? $" (showing {limit}; use --limit or --xlsx)" : "")}");
         return 0;
+    }
+
+    public static int Sheets(Args a)
+    {
+        var files = ExpandFiles(a.Positional, "*.rvt");
+        var refresh = a.Flag("refresh");
+        var missing = files.Where(f => refresh || SheetCache.Load(f, out var stale) == null || stale).ToList();
+        if (missing.Count > 0)
+        {
+            Console.WriteLine($"Reading sheets from {missing.Count} model(s) in a background Revit…");
+            using var cts = new CancellationTokenSource();
+            Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+            ExportService.ReadSheets(missing, a.Int("revit"), TimeSpan.FromMinutes(a.Int("timeout") ?? 120), a.Flag("keep-revit-open"), Console.WriteLine, cts.Token);
+            Console.WriteLine();
+        }
+        var ok = true;
+        foreach (var f in files)
+        {
+            var list = SheetCache.Load(f, out var stale);
+            Console.WriteLine(f + (stale ? "   (model saved since this list was read: use --refresh)" : ""));
+            if (list == null) { Console.WriteLine("  (sheet list not available)"); ok = false; continue; }
+            foreach (var sh in list.Sheets)
+                Console.WriteLine($"  {sh.Number,-12} {sh.Name}" + (string.IsNullOrEmpty(sh.Revision) ? "" : $"   [rev {sh.Revision}]"));
+            foreach (var set in list.SheetSets)
+                Console.WriteLine($"  Sheet set \"{set.Name}\": {string.Join(", ", set.Items)}");
+        }
+        return ok ? 0 : 1;
     }
 
     public static int Install(Args a)

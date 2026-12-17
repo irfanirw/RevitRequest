@@ -24,6 +24,8 @@ namespace RevitRequest.Shared
         [DataMember] public bool Pdf { get; set; }
         [DataMember] public bool Dwg { get; set; }
         [DataMember] public bool Elements { get; set; }
+        /// <summary>Write the model's sheet list and saved sheet sets (<c>*.sheets.json</c>). Also done on every PDF/DWG export.</summary>
+        [DataMember] public bool ListSheets { get; set; }
 
         /// <summary>Sheet numbers to print/export (supports trailing * wildcard). Empty = all sheets.</summary>
         [DataMember] public List<string> Sheets { get; set; } = new List<string>();
@@ -66,6 +68,36 @@ namespace RevitRequest.Shared
         [DataMember] public List<string> Errors { get; set; } = new List<string>();
         [DataMember] public string ElementsJson { get; set; }
         [DataMember] public string RevCodeJson { get; set; }
+        [DataMember] public string SheetsJson { get; set; }
+    }
+
+    /// <summary>The printable sheets and saved View/Sheet Sets of one model, for the sheet picker.</summary>
+    [DataContract]
+    public class ModelSheets
+    {
+        [DataMember] public string SourceFile { get; set; }
+        [DataMember] public string RevitVersion { get; set; }
+        [DataMember] public DateTime ExportedAt { get; set; }
+        /// <summary>Last-write time of the .rvt when the list was read, to tell when the cached list is out of date.</summary>
+        [DataMember] public DateTime SourceWriteTimeUtc { get; set; }
+        [DataMember] public List<SheetRow> Sheets { get; set; } = new List<SheetRow>();
+        [DataMember] public List<SheetSetRow> SheetSets { get; set; } = new List<SheetSetRow>();
+    }
+
+    [DataContract]
+    public class SheetRow
+    {
+        [DataMember] public string Number { get; set; }
+        [DataMember] public string Name { get; set; }
+        [DataMember] public string Revision { get; set; }
+    }
+
+    [DataContract]
+    public class SheetSetRow
+    {
+        [DataMember] public string Name { get; set; }
+        /// <summary>Sheet numbers in the set; views that are not sheets appear as "View: name".</summary>
+        [DataMember] public List<string> Items { get; set; } = new List<string>();
     }
 
     [DataContract]

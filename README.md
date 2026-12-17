@@ -76,6 +76,22 @@ Start `RevitRequestGui.exe`.
 2. **Export.** Tick IFC, Navisworks (NWC), PDF, DWG and/or Excel element list. Options only become
    active when the export they apply to is ticked: sheet filter or View/Sheet set, 3D view, IFC
    version, DWG setup, categories, combined PDF, type parameters, Revit version, timeout.
+
+   **Which sheets (PDF/DWG).** Leave *Sheets* empty for every printable sheet, or click **Choose…**
+   to tick sheets in a pop-up. The pop-up shows sheet number, name, current revision and, with
+   several models, which model has each sheet. It has a search box and *Tick all shown* /
+   *Untick all shown*. Clicking a row ticks it; Space ticks the selected rows. You can also type
+   sheet numbers yourself, where a trailing `*` means "starts with": `A1*, A201` = A101, A102, … and A201.
+
+   You can use a saved **View/Sheet set** from the model instead. Pick it at the bottom of the pop-up
+   or type its name. When a set is given, the *Sheets* box is greyed out and ignored; clear the set
+   to use the *Sheets* box again.
+
+   Only Revit can read sheet numbers from a model. So the first time, the pop-up offers
+   **Read sheets from N model(s)…**: Revit opens each model in the background just to read its
+   sheets. The lists are then kept (in `%LocalAppData%\RevitRequest\sheet-lists`) and refreshed
+   automatically on every PDF/DWG export. A model saved since its list was read is flagged, so you
+   can read it again.
 3. **Output folder**, then **Run export**. The log shows progress live. When the run finishes, the
    *Result* column shows OK, partial or failed for each file. **Cancel** stops Revit.
 
@@ -167,6 +183,9 @@ revitrequest export D:\Projects\Tower.rvt --all --out D:\Exports
 
 # Only some sheets to PDF + DWG, one combined PDF
 revitrequest export D:\Projects\Tower.rvt --pdf --dwg --sheets "A1*,A201" --pdf-combine
+
+# List the sheets and sheet sets of a model (reads with Revit only if not cached yet; --refresh to force)
+revitrequest sheets D:\Projects\Tower.rvt
 
 # Use a saved View/Sheet Set and a saved DWG setup
 revitrequest export Tower.rvt --pdf --dwg --view-set "Issue 03" --dwg-setup "AIA Layers"

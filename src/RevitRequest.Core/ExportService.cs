@@ -32,7 +32,7 @@ public static class ExportService
         if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Exporting needs Windows with Revit installed.");
         var o = req.Options;
         var hasScript = !string.IsNullOrWhiteSpace(req.Script);
-        if (!(o.Ifc || o.Nwc || o.Pdf || o.Dwg || o.Elements || hasScript))
+        if (!(o.Ifc || o.Nwc || o.Pdf || o.Dwg || o.Elements || o.ListSheets || hasScript))
             throw new UsageException("Nothing to do: choose at least one of IFC, NWC, PDF, DWG, Excel or a RevCode script.");
         if (req.Files.Count == 0) throw new UsageException("No .rvt files selected.");
 
@@ -92,6 +92,11 @@ public static class ExportService
             foreach (var fr in result.Files)
             {
                 log($"  {Path.GetFileName(fr.File)}");
+                if (fr.SheetsJson != null && File.Exists(fr.SheetsJson))
+                {
+                    try { SheetCache.Store(fr.File, fr.SheetsJson); }
+                    catch (Exception ex) { log($"    (could not cache the sheet list: {ex.Message})"); }
+                }
                 if (fr.ElementsJson != null && File.Exists(fr.ElementsJson))
                 {
                     try
@@ -124,6 +129,18 @@ public static class ExportService
         }
         return summary;
     }
+
+    /// <summary>Opens each model in a background Revit only to read its sheets and sheet sets into <see cref="SheetCache"/>.</summary>
+    public static ExportSummary ReadSheets(IEnumerable<string> files, int? revitVersion, TimeSpan timeout, bool keepRevitOpen,
+        Action<string> log, CancellationToken cancel = default) =>
+        Run(new ExportRequest
+        {
+            Files = files.ToList(),
+            OutputDirectory = Path.Combine(SheetCache.Folder, "_read"),
+            RevitVersion = revitVersion,
+            Timeout = timeout,
+            Options = new ExportJob { ListSheets = true, ExitRevitWhenDone = !keepRevitOpen },
+        }, log, cancel);
 
     /// <summary>Expands folders to the matching files inside (recursively), skipping Revit backups like Model.0001.rvt.</summary>
     public static List<string> ExpandFiles(IEnumerable<string> inputs, params string[] patterns)

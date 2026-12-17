@@ -97,6 +97,31 @@ namespace RevitRequest.Addin
 
         // --- helpers ---------------------------------------------------------------------
 
+        public static ModelSheets SheetList(Document doc)
+        {
+            var result = new ModelSheets { ExportedAt = DateTime.Now };
+            foreach (var s in new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
+                         .Where(s => !s.IsPlaceholder && s.CanBePrinted)
+                         .OrderBy(s => s.SheetNumber, StringComparer.OrdinalIgnoreCase))
+            {
+                result.Sheets.Add(new SheetRow
+                {
+                    Number = s.SheetNumber,
+                    Name = s.Name,
+                    Revision = s.get_Parameter(BuiltInParameter.SHEET_CURRENT_REVISION)?.AsString() ?? "",
+                });
+            }
+            foreach (var set in new FilteredElementCollector(doc).OfClass(typeof(ViewSheetSet)).Cast<ViewSheetSet>()
+                         .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var row = new SheetSetRow { Name = set.Name };
+                foreach (View v in set.Views)
+                    row.Items.Add(v is ViewSheet vs ? vs.SheetNumber : "View: " + v.Name);
+                result.SheetSets.Add(row);
+            }
+            return result;
+        }
+
         static IList<View> PrintableViews(Document doc, ExportJob job)
         {
             List<View> views;

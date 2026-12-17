@@ -40,6 +40,18 @@ namespace RevitRequest.Addin
                     Step(fr, "NWC", _job.Nwc, () => Exporters.Nwc(doc, _job, outDir, baseName));
                     Step(fr, "PDF", _job.Pdf, () => Exporters.Pdf(doc, _job, Path.Combine(outDir, "PDF"), baseName));
                     Step(fr, "DWG", _job.Dwg, () => Exporters.Dwg(doc, _job, Path.Combine(outDir, "DWG"), baseName));
+                    // Cheap, and keeps the GUI's sheet picker up to date. Not counted as an output file.
+                    Step(fr, "Sheet list", _job.ListSheets || _job.Pdf || _job.Dwg, () =>
+                    {
+                        var path = Path.Combine(outDir, baseName + ".sheets.json");
+                        var sheets = Exporters.SheetList(doc);
+                        sheets.SourceFile = file;
+                        sheets.RevitVersion = _app.VersionNumber;
+                        Json.Write(path, sheets);
+                        fr.SheetsJson = path;
+                        _log.Info($"  {sheets.Sheets.Count} sheets, {sheets.SheetSets.Count} sheet sets");
+                        return Array.Empty<string>();
+                    });
                     Step(fr, "Elements", _job.Elements, () =>
                     {
                         var path = Path.Combine(outDir, baseName + ".elements.json");

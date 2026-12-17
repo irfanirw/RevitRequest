@@ -24,7 +24,9 @@ public sealed class MainForm : Form, IRunHost
     readonly CheckBox _xlsx = MakeCheck("Excel element list");
 
     // Options
-    readonly TextBox _sheets = MakeText("All printable sheets — or e.g. A1*, A201");
+    readonly TextBox _sheets = MakeText("All printable sheets — Choose… to tick sheets, or type e.g. A1*, A201");
+    readonly Button _chooseSheets = new() { Text = "Choose…", AutoSize = true, Margin = new Padding(3, 0, 0, 0) };
+    readonly ToolTip _tips = new();
     readonly TextBox _viewSet = MakeText("Optional saved View/Sheet Set name");
     readonly TextBox _view3d = MakeText("Whole model — or a 3D view name");
     readonly ComboBox _ifcVersion = MakeCombo(IfcVersions);
@@ -148,7 +150,12 @@ public sealed class MainForm : Form, IRunHost
         opts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         opts.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         opts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        AddRow(opts, "Sheets (PDF/DWG):", _sheets, "View/Sheet set:", _viewSet);
+        var sheetsCell = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
+        sheetsCell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        sheetsCell.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        sheetsCell.Controls.Add(_sheets, 0, 0);
+        sheetsCell.Controls.Add(_chooseSheets, 1, 0);
+        AddRow(opts, "Sheets (PDF/DWG):", sheetsCell, "View/Sheet set:", _viewSet);
         AddRow(opts, "3D view (NWC/IFC):", _view3d, "IFC version:", _ifcVersion);
         AddRow(opts, "DWG export setup:", _dwgSetup, "Categories (Excel):", _categories);
         var timeoutRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
@@ -199,13 +206,20 @@ public sealed class MainForm : Form, IRunHost
         _run.Click += async (_, _) => await RunExport();
         _cancel.Click += (_, _) => { _cts?.Cancel(); _status.Text = "Cancelling — stopping Revit…"; };
         _openOut.Click += (_, _) => OpenFolder(_outDir.Text);
+        _chooseSheets.Click += async (_, _) => await ChooseSheets();
+        _viewSet.TextChanged += (_, _) => UpdateEnabled();
         FormClosing += OnFormClosing;
     }
 
     void UpdateEnabled()
     {
         var sheets = _pdf.Checked || _dwg.Checked;
-        _sheets.Enabled = _viewSet.Enabled = sheets;
+        var usingSet = !string.IsNullOrWhiteSpace(_viewSet.Text);
+        _sheets.Enabled = sheets && !usingSet;
+        _chooseSheets.Enabled = _viewSet.Enabled = sheets;
+        _tips.SetToolTip(_sheets, usingSet
+            ? "Not used: the View/Sheet set on the right decides which sheets are exported. Clear it to use this."
+            : "Sheet numbers, comma separated. A trailing * means \"starts with\" (A1* = A101, A102…). Empty = all printable sheets.");
         _pdfCombine.Enabled = _pdf.Checked;
         _dwgSetup.Enabled = _dwg.Checked;
         _view3d.Enabled = _nwc.Checked || _ifc.Checked;
@@ -351,6 +365,62 @@ public sealed class MainForm : Form, IRunHost
         }
     }
 
+    /// <summary>Sheet picker; loops when the user asks to read sheet lists from the models first.</summary>
+    async Task ChooseSheets()
+    {
+        if (_files.Items.Count == 0) { Warn("Add Revit models first: the sheet list comes from them."); return; }
+        while (true)
+        {
+            var entries = FilePaths().Select(f =>
+            {
+                var list = SheetCache.Load(f, out var stale);
+                return new SheetPicker.ModelEntry(f, list, stale);
+            }).ToList();
+            using var dlg = new SheetPicker(entries, SplitList(_sheets.Text), _viewSet.Text.Trim());
+            var answer = dlg.ShowDialog(this);
+            if (answer == DialogResult.OK)
+            {
+                if (dlg.SheetSetName != null) _viewSet.Text = dlg.SheetSetName;
+                else { _viewSet.Text = ""; _sheets.Text = dlg.SheetsText; }
+                return;
+            }
+            if (answer != DialogResult.Retry || !await ReadSheets(dlg.ModelsToRead)) return;
+        }
+    }
+
+    /// <summary>Opens models in a background Revit just to read their sheets. True when it ran to the end.</summary>
+    async Task<bool> ReadSheets(List<string> models)
+    {
+        if (_installed.Count == 0) { Warn("No Revit 2022+ is installed on this PC, so sheet lists can't be read."); return false; }
+        if (!TryBeginRun(_exportPage)) return false;
+        SetRunning(true);
+        _status.Text = $"Reading sheet lists from {models.Count} model(s) in a background Revit…";
+        Log($"--- Reading sheet lists ({models.Count} model(s)) ---");
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var summary = await Task.Run(() => ExportService.ReadSheets(models, ForcedRevitVersion, Timeout, KeepRevitOpen, Log, _cts.Token));
+            var failed = models.Count(m => SheetCache.Load(m, out var stale) == null || stale);
+            _status.Text = failed == 0 ? "Sheet lists read." : $"Sheet lists read; {failed} model(s) could not be read (see the log).";
+            return !_cts.IsCancellationRequested;
+        }
+        catch (OperationCanceledException) { _status.Text = "Cancelled."; return false; }
+        catch (Exception ex)
+        {
+            Log("ERROR: " + ex);
+            _status.Text = "Failed: " + ex.Message;
+            Warn(ex.Message);
+            return false;
+        }
+        finally
+        {
+            SetRunning(false);
+            EndRun();
+            _cts.Dispose();
+            _cts = null;
+        }
+    }
+
     public void ShowResults(ExportSummary summary)
     {
         var byFile = summary.Files.ToDictionary(f => f.File, StringComparer.OrdinalIgnoreCase);
@@ -371,6 +441,7 @@ public sealed class MainForm : Form, IRunHost
         _cancel.Enabled = running;
         _progress.Visible = running;
         _files.Enabled = !running;
+        if (running) _chooseSheets.Enabled = false; else UpdateEnabled();
         if (running) _status.Text = "Running — Revit is working in the background. This can take a while for big models.";
     }
 
