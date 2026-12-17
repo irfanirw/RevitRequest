@@ -7,7 +7,8 @@
 #   dist\Addin\<year>\*.dll        Revit add-in, one build per Revit version
 # Requires the .NET 8 SDK (and .NET 10 SDK for Revit 2027+). Revit itself is NOT needed to build.
 param(
-    [int[]]$RevitVersions = @(2022, 2023, 2024, 2025, 2026, 2027),
+    # Default: Revit 2025 (2025.0 - 2025.5 share one API). Add others if needed, e.g. -RevitVersions 2024,2025,2026
+    [int[]]$RevitVersions = @(2025),
     [switch]$SelfContained
 )
 $ErrorActionPreference = 'Stop'

@@ -35,7 +35,12 @@ The add-in does **nothing** when you start Revit normally. It only activates whe
 | **RevCode**: your own C# commands | Compiled by the app (Roslyn), run on each model in the same hidden Revit session | Print to a log, build Excel tables, optionally save modified copies |
 | File info | Reads the `.rvt` directly | Version, worksharing, central path, last user. **No Revit needed** |
 
-Supported: Revit **2022 – 2026** (2027 too if built with the .NET 10 SDK). Local and network `.rvt` files.
+**Target: Revit 2025** (any 2025.x update, including 2025.5). `build.ps1` builds the 2025 add-in by default.
+Revit 2022–2026 can also be built with `.\build.ps1 -RevitVersions 2024,2025,2026`, and 2027 with the .NET 10 SDK.
+Local and network `.rvt` files.
+
+On a PC with Revit 2025, the **.NET 8 Desktop Runtime is already installed** (Revit 2025 needs it), so the
+small build of RevitRequest runs with nothing extra to install.
 Cloud (ACC/BIM 360) models are not supported.
 
 ## Setup (Windows)
@@ -46,9 +51,9 @@ Cloud (ACC/BIM 360) models are not supported.
    .\build.ps1                 # small apps (GUI ~30 MB incl. the C# compiler for RevCode, CLI ~30 MB), need the .NET 8 Desktop Runtime
    .\build.ps1 -SelfContained  # or: bundle .NET (~170 MB each), runs on any Windows PC
    ```
-   On every PC that runs the small apps, install the free
-   [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0) once.
-   If it's missing, Windows shows a prompt with the download link when you start the app.
+   The small apps need the .NET 8 Desktop Runtime. Revit 2025 already installs it. On a PC without
+   Revit 2025, get it free from https://dotnet.microsoft.com/download/dotnet/8.0. If it's missing, Windows
+   shows a prompt with the download link when you start the app.
    You get `dist\RevitRequestGui.exe`, `dist\revitrequest.exe` and `dist\Addin\<year>\`. Copy the
    whole `dist` folder wherever you like, but keep the `Addin` folder next to the `.exe` files.
 3. Register the add-in. The GUI does this automatically on the first export. For the CLI, run:
