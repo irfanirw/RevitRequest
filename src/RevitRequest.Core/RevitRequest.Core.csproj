@@ -13,5 +13,15 @@
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.0" />
     <PackageReference Include="OpenMcdf" Version="3.4.0" />
+    <!-- C# compiler for RevCode scripts (runs in the app, never inside Revit). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+    <!-- Don't run Roslyn's own build analyzers on this project (they need a newer SDK compiler). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" IncludeAssets="none" PrivateAssets="all" />
   </ItemGroup>
+  <!-- Same reason: drop Roslyn's analyzers from this project's own build. -->
+  <Target Name="DropRoslynAnalyzers" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.CodeAnalysis'))" />
+    </ItemGroup>
+  </Target>
 </Project>

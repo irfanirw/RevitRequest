@@ -12,6 +12,8 @@ public sealed class ExportRequest
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(120);
     /// <summary>What to export and how. Files/paths in it are filled in per Revit session.</summary>
     public ExportJob Options { get; set; } = new();
+    /// <summary>RevCode C# to run on every model (compiled per Revit version before Revit starts). Null = none.</summary>
+    public string Script { get; set; }
 }
 
 public sealed class ExportSummary
@@ -29,8 +31,9 @@ public static class ExportService
     {
         if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("Exporting needs Windows with Revit installed.");
         var o = req.Options;
-        if (!(o.Ifc || o.Nwc || o.Pdf || o.Dwg || o.Elements))
-            throw new UsageException("Nothing to do: choose at least one of IFC, NWC, PDF, DWG or Excel.");
+        var hasScript = !string.IsNullOrWhiteSpace(req.Script);
+        if (!(o.Ifc || o.Nwc || o.Pdf || o.Dwg || o.Elements || hasScript))
+            throw new UsageException("Nothing to do: choose at least one of IFC, NWC, PDF, DWG, Excel or a RevCode script.");
         if (req.Files.Count == 0) throw new UsageException("No .rvt files selected.");
 
         var summary = new ExportSummary { OutputDirectory = Path.GetFullPath(req.OutputDirectory) };
@@ -66,6 +69,17 @@ public static class ExportService
             o.LogPath = Path.Combine(jobDir, $"job-{stamp}-{ver}.log");
             log($"Revit {ver}: {list.Count} file(s)");
 
+            o.ScriptAssemblyPath = null;
+            if (hasScript)
+            {
+                // Compile before starting Revit: syntax/API mistakes fail in seconds, not after Revit has loaded.
+                var compiled = RevCodeCompiler.Compile(req.Script, ver, Path.Combine(jobDir, $"revcode-{stamp}-{ver}.dll"));
+                foreach (var d in compiled.Diagnostics) log($"  RevCode {d}");
+                if (!compiled.Success)
+                    throw new UsageException($"RevCode script does not compile for Revit {ver}:\n" + string.Join("\n", compiled.Errors.Take(20)));
+                o.ScriptAssemblyPath = compiled.DllPath;
+            }
+
             var result = RevitLauncher.Run(ver, installed[ver], o, Path.Combine(jobDir, $"job-{stamp}-{ver}.json"), req.Timeout, log, cancel);
             if (result.FatalError != null)
             {
@@ -88,6 +102,20 @@ public static class ExportService
                         fr.Outputs.Add(xlsx);
                     }
                     catch (Exception ex) { fr.Errors.Add("Excel: " + ex.Message); }
+                }
+                if (fr.RevCodeJson != null && File.Exists(fr.RevCodeJson))
+                {
+                    try
+                    {
+                        var output = Json.Read<RevCodeOutput>(fr.RevCodeJson);
+                        if (output.Tables is { Count: > 0 })
+                        {
+                            var xlsx = Regex.Replace(fr.RevCodeJson, @"\.json$", ".xlsx", RegexOptions.IgnoreCase);
+                            XlsxWriter.WriteTables(xlsx, output.Tables);
+                            fr.Outputs.Add(xlsx);
+                        }
+                    }
+                    catch (Exception ex) { fr.Errors.Add("RevCode Excel: " + ex.Message); }
                 }
                 foreach (var x in fr.Outputs) log($"    OK  {x}");
                 foreach (var e in fr.Errors) log($"    ERR {e}");

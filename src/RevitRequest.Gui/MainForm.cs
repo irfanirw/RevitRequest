@@ -4,7 +4,7 @@ using RevitRequest.Shared;
 
 namespace RevitRequest.Gui;
 
-public sealed class MainForm : Form
+public sealed class MainForm : Form, IRunHost
 {
     static readonly string[] IfcVersions =
         ["(Revit default)", "IFC2x3CV2", "IFC2x3", "IFC4", "IFC4RV", "IFC4DTV", "IFC4x3", "IFC2x3BFM", "IFC2x3FM", "IFCCOBIE", "IFC2x2"];
@@ -50,6 +50,9 @@ public sealed class MainForm : Form
     };
 
     readonly QueryPanel _query = new() { Dock = DockStyle.Fill };
+    readonly RevCodePanel _revCode;
+    TabPage _exportPage;
+    bool _busy;
     readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     readonly Dictionary<int, string> _installed = SafeInstalled();
     readonly GuiSettings _settings = GuiSettings.Load();
@@ -64,11 +67,14 @@ public sealed class MainForm : Form
         Size = new Size(1100, 860);
         MinimumSize = new Size(900, 700);
 
-        var exportPage = new TabPage("Export") { Padding = new Padding(6) };
-        exportPage.Controls.Add(BuildExportLayout());
+        _exportPage = new TabPage("Export") { Padding = new Padding(6) };
+        _exportPage.Controls.Add(BuildExportLayout());
         var queryPage = new TabPage("Query elements") { Padding = new Padding(6) };
         queryPage.Controls.Add(_query);
-        _tabs.TabPages.AddRange([exportPage, queryPage]);
+        _revCode = new RevCodePanel(this) { Dock = DockStyle.Fill };
+        var revCodePage = new TabPage("RevCode (C#)") { Padding = new Padding(6) };
+        revCodePage.Controls.Add(_revCode);
+        _tabs.TabPages.AddRange([_exportPage, queryPage, revCodePage]);
 
         var statusStrip = new StatusStrip();
         statusStrip.Items.Add(new ToolStripStatusLabel(_installed.Count == 0
@@ -287,6 +293,7 @@ public sealed class MainForm : Form
         if (string.IsNullOrWhiteSpace(_outDir.Text)) { Warn("Choose an output folder."); return; }
         if (_installed.Count == 0) { Warn("No Revit 2022+ is installed on this PC, so nothing can be exported."); return; }
 
+        if (!TryBeginRun(_exportPage)) return;
         var req = BuildRequest();
         foreach (ListViewItem i in _files.Items) { i.SubItems[5].Text = "Waiting…"; i.SubItems[5].ForeColor = SystemColors.WindowText; }
         _log.Clear();
@@ -320,12 +327,13 @@ public sealed class MainForm : Form
         finally
         {
             SetRunning(false);
+            EndRun();
             _cts.Dispose();
             _cts = null;
         }
     }
 
-    void ShowResults(ExportSummary summary)
+    public void ShowResults(ExportSummary summary)
     {
         var byFile = summary.Files.ToDictionary(f => f.File, StringComparer.OrdinalIgnoreCase);
         foreach (ListViewItem i in _files.Items)
@@ -345,7 +353,6 @@ public sealed class MainForm : Form
         _cancel.Enabled = running;
         _progress.Visible = running;
         _files.Enabled = !running;
-        _tabs.TabPages[1].Enabled = !running;
         if (running) _status.Text = "Running — Revit is working in the background. This can take a while for big models.";
     }
 
@@ -356,13 +363,41 @@ public sealed class MainForm : Form
         _log.AppendText(line + Environment.NewLine);
     }
 
+    // ---------------------------------------------------------------- IRunHost (shared with the RevCode tab)
+
+    public List<string> ModelFiles => FilePaths();
+    public string OutputDirectory => string.IsNullOrWhiteSpace(_outDir.Text) ? _settings.OutputDirectory : _outDir.Text.Trim();
+    public Dictionary<int, string> InstalledRevits => _installed;
+    public int? ForcedRevitVersion => _revitVersion.SelectedItem is int v ? v : null;
+    public TimeSpan Timeout => TimeSpan.FromMinutes((double)_timeout.Value);
+    public bool KeepRevitOpen => _keepOpen.Checked;
+
+    public bool TryBeginRun(Control owner)
+    {
+        if (_busy) { Warn("Something is already running. Wait for it to finish or cancel it."); return false; }
+        _busy = true;
+        // Lock every tab except the one running, so the model list and options can't change mid-run.
+        foreach (TabPage page in _tabs.TabPages)
+            if (!page.Contains(owner) && page != owner) page.Enabled = false;
+        return true;
+    }
+
+    public void EndRun()
+    {
+        _busy = false;
+        foreach (TabPage page in _tabs.TabPages) page.Enabled = true;
+    }
+
+    void IRunHost.OpenFolder(string path) => OpenFolder(path);
+
     void OnFormClosing(object sender, FormClosingEventArgs e)
     {
-        if (_cts != null)
+        if (_busy)
         {
             if (MessageBox.Show(this, "An export is running. Stop it and close Revit?", "RevitRequest",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) { e.Cancel = true; return; }
-            _cts.Cancel();
+            _cts?.Cancel();
+            _revCode.CancelRun();
         }
         SaveSettings();
     }
@@ -385,6 +420,10 @@ public sealed class MainForm : Form
         _outDir.Text = s.OutputDirectory ?? "";
         if (s.Files is { Count: > 0 }) AddPaths(s.Files.Where(File.Exists));
         if (!string.IsNullOrEmpty(s.ElementsJson) && File.Exists(s.ElementsJson)) _query.SetFile(s.ElementsJson, load: false);
+        _revCode.Code = s.RevCodeScript;
+        _revCode.ScriptFile = s.RevCodeFile;
+        _revCode.SaveCopy = s.RevCodeSaveCopy;
+        _revCode.EnsureStarterScript();
     }
 
     void SaveSettings()
@@ -400,6 +439,9 @@ public sealed class MainForm : Form
         s.RevitVersion = _revitVersion.SelectedItem is int v ? v : 0;
         s.TimeoutMinutes = (int)_timeout.Value;
         s.ElementsJson = _query.FilePath;
+        s.RevCodeScript = _revCode.Code;
+        s.RevCodeFile = _revCode.ScriptFile;
+        s.RevCodeSaveCopy = _revCode.SaveCopy;
         s.Save();
     }
 

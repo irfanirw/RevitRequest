@@ -14,6 +14,8 @@ namespace RevitRequest.Addin
         readonly ExportJob _job;
         readonly Logger _log;
 
+        RevCodeRunner _script;
+
         public JobRunner(Application app, ExportJob job, Logger log) { _app = app; _job = job; _log = log; }
 
         public void Run(JobResult result)
@@ -32,6 +34,8 @@ namespace RevitRequest.Addin
                     var outDir = Path.Combine(_job.OutputDirectory, baseName);
                     Directory.CreateDirectory(outDir);
 
+                    // RevCode first, so exports in the same run see the script's changes.
+                    Step(fr, "RevCode", !string.IsNullOrEmpty(_job.ScriptAssemblyPath), () => RunScript(doc, file, outDir, baseName, fr));
                     Step(fr, "IFC", _job.Ifc, () => Exporters.Ifc(doc, _job, outDir, baseName));
                     Step(fr, "NWC", _job.Nwc, () => Exporters.Nwc(doc, _job, outDir, baseName));
                     Step(fr, "PDF", _job.Pdf, () => Exporters.Pdf(doc, _job, Path.Combine(outDir, "PDF"), baseName));
@@ -58,6 +62,39 @@ namespace RevitRequest.Addin
                     try { doc?.Close(false); } catch (Exception ex) { _log.Error("Close: " + ex.Message); }
                 }
             }
+        }
+
+        IEnumerable<string> RunScript(Document doc, string file, string outDir, string baseName, FileResult fr)
+        {
+            if (_script == null) _script = new RevCodeRunner(_job.ScriptAssemblyPath);
+            var ctx = new RevCodeContext(file, outDir, _app.VersionNumber, line => _log.Info("    > " + line));
+            ctx.Output.SourceFile = file;
+            var outputs = new List<string>();
+            try
+            {
+                _script.Run(doc, ctx);
+            }
+            finally
+            {
+                // Keep whatever the script printed/collected, even when it throws halfway.
+                if (ctx.Output.Lines.Count > 0 || ctx.Output.Tables.Count > 0)
+                {
+                    var json = Path.Combine(outDir, baseName + ".revcode.json");
+                    Json.Write(json, ctx.Output);
+                    fr.RevCodeJson = json;
+                    if (ctx.Output.Lines.Count > 0)
+                    {
+                        var txt = Path.Combine(outDir, baseName + ".revcode.txt");
+                        File.WriteAllLines(txt, ctx.Output.Lines);
+                        outputs.Add(txt);
+                    }
+                }
+            }
+            if (_job.SaveModifiedCopy && doc.IsModified)
+                outputs.Add(RevCodeRunner.SaveCopy(doc, outDir, baseName));
+            else if (doc.IsModified)
+                _log.Info("    Model was changed by the script; changes discarded (Save modified copy is off).");
+            return outputs;
         }
 
         void Step(FileResult fr, string name, bool enabled, Func<IEnumerable<string>> action)

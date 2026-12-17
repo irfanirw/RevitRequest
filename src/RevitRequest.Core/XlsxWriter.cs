@@ -56,6 +56,35 @@ public static class XlsxWriter
         wb.SaveAs(path);
     }
 
+    /// <summary>RevCode tables: one sheet per ctx.Table(...).</summary>
+    public static void WriteTables(string path, IEnumerable<RevCodeTable> tables)
+    {
+        using var wb = new XLWorkbook();
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in tables)
+        {
+            var ws = wb.Worksheets.Add(SheetName(t.Name, used));
+            var width = Math.Max(t.Headers?.Count ?? 0, t.Rows?.Select(r => r.Count).DefaultIfEmpty(0).Max() ?? 0);
+            if (width == 0) continue;
+            var data = new List<object[]>();
+            if (t.Headers is { Count: > 0 }) data.Add(t.Headers.Cast<object>().ToArray());
+            foreach (var r in t.Rows ?? new List<List<string>>()) data.Add(r.Select(Cell).ToArray());
+            ws.Cell(1, 1).InsertData(data);
+            if (t.Headers is { Count: > 0 })
+            {
+                var header = ws.Range(1, 1, 1, width);
+                header.Style.Font.Bold = true;
+                header.Style.Fill.BackgroundColor = XLColor.FromHtml("#DDEBF7");
+                ws.SheetView.FreezeRows(1);
+                if (data.Count > 1) ws.Range(1, 1, data.Count, width).SetAutoFilter();
+            }
+            ws.Columns(1, Math.Min(width, 40)).AdjustToContents(1, Math.Min(data.Count, 200), 8, 60);
+        }
+        if (!wb.Worksheets.Any()) wb.Worksheets.Add("Empty");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        wb.SaveAs(path);
+    }
+
     // Keep plain numbers as numbers so Excel can sum/sort them; keep codes like "007" as text.
     static object Cell(string v)
     {

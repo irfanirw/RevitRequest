@@ -26,6 +26,9 @@ public sealed class GuiSettings
     [DataMember] public int RevitVersion { get; set; }      // 0 = auto
     [DataMember] public int TimeoutMinutes { get; set; }
     [DataMember] public string ElementsJson { get; set; }
+    [DataMember] public string RevCodeScript { get; set; }
+    [DataMember] public string RevCodeFile { get; set; }
+    [DataMember] public bool RevCodeSaveCopy { get; set; }
 
     static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RevitRequest", "gui-settings.json");

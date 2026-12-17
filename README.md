@@ -32,6 +32,7 @@ The add-in does **nothing** when you start Revit normally. It only activates whe
 | PDF | Revit native PDF export (2022+) | One PDF per sheet, or `--pdf-combine` |
 | DWG | Revit native DWG export | One self-contained DWG per sheet, optional saved export setup |
 | Element list / query / xlsx | Revit API → JSON → Excel (ClosedXML) | Query the JSON later **without Revit** |
+| **RevCode**: your own C# commands | Compiled by the app (Roslyn), run on each model in the same hidden Revit session | Print to a log, build Excel tables, optionally save modified copies |
 | File info | Reads the `.rvt` directly | Version, worksharing, central path, last user. **No Revit needed** |
 
 Supported: Revit **2022 – 2026** (2027 too if built with the .NET 10 SDK). Local and network `.rvt` files.
@@ -42,7 +43,7 @@ Cloud (ACC/BIM 360) models are not supported.
 1. Install the [.NET 8 SDK](https://dotnet.microsoft.com/download) (free; needed only to build).
 2. Build:
    ```powershell
-   .\build.ps1                 # small apps (~10 MB each), need the .NET 8 Desktop Runtime
+   .\build.ps1                 # small apps (GUI ~30 MB incl. the C# compiler for RevCode, CLI ~30 MB), need the .NET 8 Desktop Runtime
    .\build.ps1 -SelfContained  # or: bundle .NET (~170 MB each), runs on any Windows PC
    ```
    On every PC that runs the small apps, install the free
@@ -79,6 +80,63 @@ Your choices and file list are remembered between sessions (`%AppData%\RevitRequ
 After an export with *Excel element list*, the element list is loaded here automatically. Pick a
 category and type conditions, one per line (`Level=Level 1`, `Type: Fire Rating~60`, `Width>800`).
 Optionally list columns. Results appear in a grid. **Save to Excel…** writes the full result.
+
+**RevCode (C#) tab**
+Write your own C# against the Revit API and run it on every model in the Export list. The script
+runs in the same hidden Revit session as the exports.
+
+- **Template.** Pick a starting point: rooms → Excel, count by category, untagged doors, sheet
+  list, warnings report, fill wall comments, or a full class with helpers.
+- **✓ Check (F6)** compiles against the selected installed Revit's API in about a second. Errors appear under
+  *Problems* with line numbers; double-click one to jump to it.
+- **▶ Run on models (F5)** checks again, then runs. Output appears live under *Output*.
+- **Save modified models as copies.** When ticked, a model the script changed is saved as
+  `<model>_RevCode.rvt` in the output folder. When unticked, changes are discarded. Originals are
+  never overwritten.
+- Open/Save `.cs` files. The editor keeps indentation, Tab inserts 4 spaces, Ctrl+S saves.
+
+## RevCode scripts
+
+Two ways to write one. Common usings (`System.*`, `System.Linq`, `Autodesk.Revit.DB.*`) are added for you.
+
+**Statements only.** `doc` and `ctx` are already there:
+
+```csharp
+var table = ctx.Table("Rooms", "Number", "Name", "Area (m²)");
+foreach (var room in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).Cast<SpatialElement>())
+    if (room.Area > 0)
+        table.AddRow(room.Number, room.Name, Math.Round(UnitUtils.ConvertFromInternalUnits(room.Area, UnitTypeId.SquareMeters), 2));
+ctx.WriteLine($"{table.Rows.Count} rooms");
+```
+
+**Full code.** Any classes, with one `public static void Run(Document doc, RevCodeContext ctx)`:
+
+```csharp
+public class LevelsReport
+{
+    public static void Run(Document doc, RevCodeContext ctx)
+    {
+        foreach (var l in new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>())
+            ctx.WriteLine($"{l.Name}: {l.Elevation * 304.8:0} mm");
+    }
+}
+```
+
+| `ctx` member | What it does |
+|---|---|
+| `ctx.WriteLine(x)` | Live log line, also saved to `<model>.revcode.txt` |
+| `ctx.Table("Name", "Col A", "Col B").AddRow(a, b)` | Adds a sheet to `<model>.revcode.xlsx` (same name = same table) |
+| `ctx.ModelPath`, `ctx.OutputDirectory`, `ctx.RevitVersion` | Info about the current model and run, and a folder for your own files |
+
+Notes:
+- To modify the model, use a `Transaction` as in any Revit add-in. Nothing is kept unless "save
+  copies" is on.
+- There is no Revit UI in the background session (no `UIDocument`, no selection, no dialogs).
+- Version-specific code: `#if REVIT2025_OR_GREATER … #endif`. `REVIT2024` and so on are also defined.
+- Scripts are compiled outside Revit against that version's own `RevitAPI.dll`: .NET Framework 4.8
+  for 2022–2024, .NET 8 for 2025–2026. A script that compiles will load in that version.
+- CLI: `revitrequest revcode D:\Projects --script audit.cs --out D:\Exports [--save-copy]`, or
+  `revitrequest revcode --check --script audit.cs` to compile only.
 
 ## Command line
 
@@ -150,9 +208,9 @@ type parameter as `Type: <name>`. Values are Revit's display strings in the mode
 ```
 src/Shared/              job/result/element models shared by everything (no dependencies)
 src/RevitRequest.Addin/  Revit add-in: open in memory, export, element dump
-src/RevitRequest.Core/   file info, Revit launching, export orchestration, query, Excel writer
-src/RevitRequest.Gui/    RevitRequestGui.exe: Windows Forms app (Export + Query tabs)
-src/RevitRequest.Cli/    revitrequest.exe: info, export, query, install
+src/RevitRequest.Core/   file info, Revit launching, export orchestration, query, Excel writer, RevCode compiler
+src/RevitRequest.Gui/    RevitRequestGui.exe: Windows Forms app (Export, Query, RevCode tabs)
+src/RevitRequest.Cli/    revitrequest.exe: info, export, query, revcode, install
 build.ps1                builds the add-in per Revit version + both self-contained apps into .\dist
 ```
 

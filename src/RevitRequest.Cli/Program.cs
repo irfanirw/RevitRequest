@@ -9,6 +9,9 @@ USAGE
   revitrequest info    <file.rvt|folder>...                 Revit version & worksharing (no Revit needed)
   revitrequest export  <file.rvt|folder>... [options]       Run exports in a hidden Revit session
   revitrequest query   <model.elements.json> [options]      Filter an exported element list (no Revit needed)
+  revitrequest revcode <file.rvt|folder>... --script <file.cs> [--save-copy] [--out dir]
+                                                            Run your own C# on each model (see RevCode below)
+  revitrequest revcode --check --script <file.cs> [--revit 2025]   Compile only, show errors
   revitrequest install [--revit 2025]                       Register the add-in with Revit
   revitrequest revits                                       List installed Revit versions
 
@@ -35,6 +38,14 @@ QUERY OPTIONS
   --xlsx <file>              Save result to Excel (otherwise prints a table)
   --limit 50                 Rows to print (default: 50)
 
+REVCODE
+  Write plain statements using `doc` (Revit Document) and `ctx`, or full classes with
+  `public static void Run(Document doc, RevCodeContext ctx)`. Common usings are added for you.
+    ctx.WriteLine("text")                         -> log + <model>.revcode.txt
+    ctx.Table("Rooms", "Number", "Name").AddRow(r.Number, r.Name)   -> <model>.revcode.xlsx
+  Changes are discarded unless --save-copy (writes <model>_RevCode.rvt; originals are never overwritten).
+  Export flags (--pdf, --ifc, ...) can be combined: the script runs first.
+
 EXAMPLES
   revitrequest export "D:\Projects\Tower.rvt" --all --out D:\Exports
   revitrequest export D:\Projects --pdf --dwg --sheets A1*,A2* --pdf-combine
@@ -50,6 +61,7 @@ try
         "info" => Commands.Info(new Args(rest)),
         "export" => Commands.Export(new Args(rest, "ifc", "nwc", "pdf", "dwg", "xlsx", "all", "pdf-combine", "no-type-params", "keep-revit-open")),
         "query" => Commands.Query(new Args(rest)),
+        "revcode" => Commands.RevCode(new Args(rest, "save-copy", "check", "keep-revit-open", "ifc", "nwc", "pdf", "dwg", "xlsx", "pdf-combine")),
         "install" => Commands.Install(new Args(rest)),
         "revits" => Commands.Revits(),
         _ => throw new UsageException($"Unknown command '{args[0]}'. Run 'revitrequest --help'."),
@@ -111,6 +123,48 @@ static class Commands
                 Categories = a.List("categories"),
                 IncludeTypeParameters = !a.Flag("no-type-params"),
                 ExitRevitWhenDone = !a.Flag("keep-revit-open"),
+            },
+        };
+        using var cts = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+        var summary = ExportService.Run(req, Console.WriteLine, cts.Token);
+        Console.WriteLine($"\nDone. Output: {summary.OutputDirectory}");
+        return summary.Success ? 0 : 1;
+    }
+
+    public static int RevCode(Args a)
+    {
+        var scriptPath = a.Get("script") ?? throw new UsageException("revcode needs --script <file.cs>.");
+        var code = File.ReadAllText(scriptPath);
+
+        if (a.Flag("check"))
+        {
+            var versions = a.Int("revit") is { } v ? [v] : RevitLauncher.InstalledRevits().Keys.ToList();
+            if (versions.Count == 0) throw new InvalidOperationException("No Revit installed to compile against; pass --revit <year>.");
+            var ok = true;
+            foreach (var ver in versions)
+            {
+                var r = RevCodeCompiler.Compile(code, ver, Path.Combine(Path.GetTempPath(), "RevitRequest", $"check-{ver}.dll"));
+                Console.WriteLine($"Revit {ver}: {(r.Success ? "OK" : "FAILED")}");
+                foreach (var d in r.Diagnostics) Console.WriteLine("  " + d);
+                ok &= r.Success;
+            }
+            return ok ? 0 : 1;
+        }
+
+        var req = new ExportRequest
+        {
+            Files = ExpandFiles(a.Positional, "*.rvt"),
+            OutputDirectory = a.Get("out", "RevitRequest-output"),
+            RevitVersion = a.Int("revit"),
+            Timeout = TimeSpan.FromMinutes(a.Int("timeout") ?? 120),
+            Script = code,
+            Options = new ExportJob
+            {
+                SaveModifiedCopy = a.Flag("save-copy"),
+                ExitRevitWhenDone = !a.Flag("keep-revit-open"),
+                Ifc = a.Flag("ifc"), Nwc = a.Flag("nwc"), Pdf = a.Flag("pdf"), Dwg = a.Flag("dwg"), Elements = a.Flag("xlsx"),
+                PdfCombine = a.Flag("pdf-combine"), Sheets = a.List("sheets"),
             },
         };
         using var cts = new CancellationTokenSource();
