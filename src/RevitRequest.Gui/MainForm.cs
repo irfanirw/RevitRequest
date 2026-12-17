@@ -53,7 +53,7 @@ public sealed class MainForm : Form, IRunHost
     readonly RevCodePanel _revCode;
     Panel _exportPage;
     bool _busy;
-    readonly ToolStripDropDownButton _themeButton = new() { Alignment = ToolStripItemAlignment.Right };
+    readonly ThemeToggle _themeToggle = new();
     readonly FlatTabs _tabs = new() { Dock = DockStyle.Fill };
     readonly Dictionary<int, string> _installed = SafeInstalled();
     readonly GuiSettings _settings = GuiSettings.Load();
@@ -77,9 +77,8 @@ public sealed class MainForm : Form, IRunHost
         statusStrip.Items.Add(new ToolStripStatusLabel(_installed.Count == 0
             ? "No Revit 2022+ found in Program Files\\Autodesk — exporting needs an installed, licensed Revit. Querying still works."
             : "Installed Revit: " + string.Join(", ", _installed.Keys)) { Spring = true, TextAlign = ContentAlignment.MiddleLeft });
-        foreach (var mode in Enum.GetValues<ThemeMode>())
-            _themeButton.DropDownItems.Add(new ToolStripMenuItem(mode.ToString(), null, (_, _) => SetTheme(mode)) { Tag = mode });
-        statusStrip.Items.Add(_themeButton);
+        _themeToggle.ModeRequested += SetTheme;
+        _tabs.SetHeaderRight(_themeToggle);
 
         Controls.Add(_tabs);
         Controls.Add(statusStrip);
@@ -98,8 +97,6 @@ public sealed class MainForm : Form, IRunHost
     void SetTheme(ThemeMode mode)
     {
         _settings.Theme = mode;
-        _themeButton.Text = $"Theme: {mode}" + (mode == ThemeMode.System ? $" ({(Theme.SystemPrefersDark() ? "dark" : "light")})" : "");
-        foreach (ToolStripMenuItem item in _themeButton.DropDownItems) item.Checked = (ThemeMode)item.Tag == mode;
         Theme.Set(mode);
     }
 

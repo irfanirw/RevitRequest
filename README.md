@@ -79,8 +79,9 @@ Start `RevitRequestGui.exe`.
 3. **Output folder**, then **Run export**. The log shows progress live. When the run finishes, the
    *Result* column shows OK, partial or failed for each file. **Cancel** stops Revit.
 
-**Light / dark mode.** Switch with **Theme** at the bottom right: *System* follows Windows' app
-setting, or force *Light* or *Dark*. All colors are defined in one place, `src/RevitRequest.Gui/Theme.cs`
+**Light / dark mode.** Click the ☀ / ☾ switch at the top right, next to the tabs, to flip between
+light and dark (Space or Enter also works when it has focus). Right-click it and choose *Follow Windows* to
+match Windows' app setting instead. All colors are defined in one place, `src/RevitRequest.Gui/Theme.cs`
 (`Theme.Dark` and `Theme.Light`), so the palette can be changed in one place.
 
 Your choices and file list are remembered between sessions (`%AppData%\RevitRequest\gui-settings.json`).

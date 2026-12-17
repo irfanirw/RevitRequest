@@ -6,7 +6,8 @@ namespace RevitRequest.Gui;
 /// </summary>
 public sealed class FlatTabs : Panel
 {
-    readonly FlowLayoutPanel _header = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Margin = Padding.Empty, Padding = new Padding(0) };
+    readonly TableLayoutPanel _headerRow = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, Padding = Padding.Empty };
+    readonly FlowLayoutPanel _header = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty, Padding = new Padding(0) };
     readonly Panel _body = new() { Dock = DockStyle.Fill };
     readonly List<Button> _buttons = new();
     int _selected = -1;
@@ -16,8 +17,18 @@ public sealed class FlatTabs : Panel
 
     public FlatTabs()
     {
+        _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _headerRow.Controls.Add(_header, 0, 0);
         Controls.Add(_body);
-        Controls.Add(_header);
+        Controls.Add(_headerRow);
+    }
+
+    /// <summary>Puts a control at the right end of the tab strip (e.g. the light/dark switch).</summary>
+    public void SetHeaderRight(Control c)
+    {
+        c.Anchor = AnchorStyles.Right;
+        _headerRow.Controls.Add(c, 1, 0);
     }
 
     public Panel AddPage(string title, Control content, Padding? padding = null)
@@ -71,7 +82,9 @@ public sealed class FlatTabs : Panel
     {
         var p = Theme.Current;
         BackColor = p.Surface;
+        _headerRow.BackColor = p.Surface;
         _header.BackColor = p.Surface;
+        foreach (Control c in _headerRow.Controls) if (c != _header) { c.BackColor = p.Surface; c.Invalidate(); }
         _body.BackColor = p.Window;
         for (var i = 0; i < _buttons.Count; i++)
         {
