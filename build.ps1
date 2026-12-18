@@ -16,7 +16,7 @@ Set-Location $PSScriptRoot
 
 $sdks = (& dotnet --list-sdks) -join "`n"
 foreach ($v in $RevitVersions) {
-    if ($v -ge 2027 -and $sdks -notmatch '^1\d\.') {
+    if ($v -ge 2027 -and $sdks -notmatch '(?m)^1\d\.') {
         Write-Warning "Skipping Revit $v add-in: needs the .NET 10 SDK."
         continue
     }

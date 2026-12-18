@@ -45,24 +45,59 @@ Cloud (ACC/BIM 360) models are not supported.
 
 ## Setup (Windows)
 
+### Install for your user (no administrator rights needed)
+
+1. Get the code: on GitHub choose **Code → Download ZIP** and unzip it, or `git clone` it.
+   If you downloaded a ZIP, first right-click it → **Properties** → tick **Unblock** → OK, then unzip.
+2. Close Revit, then double-click **`install.cmd`**.
+
+That's it. The installer:
+
+| What | Where (all per-user, writable without admin) |
+|---|---|
+| App files | `%LocalAppData%\Programs\RevitRequest` |
+| Revit add-in registration, one per installed Revit | `%AppData%\Autodesk\Revit\Addins\<year>\RevitRequest.addin` |
+| Start menu + desktop shortcut "RevitRequest" | your Start menu / desktop |
+| `revitrequest` command | your user `PATH` |
+| Uninstall entry | Settings → Apps (current user) |
+
+- It builds the add-in for every Revit 2022+ it finds on the PC.
+- If no .NET 8 SDK is installed, it downloads a private copy for your user to
+  `%LocalAppData%\RevitRequest\build-tools`, using Microsoft's official `dotnet-install` script.
+- If the .NET 8 Desktop Runtime is missing, the apps are built with .NET bundled in, so no system-wide
+  install is needed. Revit 2025 already installs that runtime.
+- `install.cmd` starts PowerShell with `-ExecutionPolicy Bypass` for that one process only. That is what
+  lets an unsigned script run without admin rights, and it changes no system setting.
+- Run it as yourself, not "as administrator". Otherwise the add-in and shortcuts land in the admin's profile.
+
+Options (pass them to `install.cmd`): `-RevitVersions 2024,2025`, `-InstallDir D:\Tools\RevitRequest`,
+`-NoDesktopShortcut`, `-NoPath`, `-SelfContained`, `-SkipBuild` (reuse `dist`).
+
+**One time only, after installing:** start Revit normally. When it asks about the *RevitRequest*
+add-in, choose **Always Load**. Without this, the first background run waits on that prompt.
+Optional: install the free Navisworks NWC Export Utility for your Revit version(s).
+
+**Update:** get the new code and run `install.cmd` again (close RevitRequest and Revit first).
+Settings are kept.
+
+**Uninstall:** Settings → Apps → RevitRequest → Uninstall, or run `uninstall.cmd` in the install
+folder. Add `-RemoveSettings` to also delete your settings and cached sheet lists.
+
+If your company blocks programs in `%LocalAppData%` (AppLocker or similar), install to a folder
+IT allows with `-InstallDir`, or ask IT.
+
+### Build only (no install)
+
 1. Install the [.NET 8 SDK](https://dotnet.microsoft.com/download) (free; needed only to build).
 2. Build:
    ```powershell
-   .\build.ps1                 # small apps (GUI ~30 MB incl. the C# compiler for RevCode, CLI ~30 MB), need the .NET 8 Desktop Runtime
+   .\build.ps1                 # small apps, need the .NET 8 Desktop Runtime (Revit 2025 installs it)
    .\build.ps1 -SelfContained  # or: bundle .NET (~170 MB each), runs on any Windows PC
    ```
-   The small apps need the .NET 8 Desktop Runtime. Revit 2025 already installs it. On a PC without
-   Revit 2025, get it free from https://dotnet.microsoft.com/download/dotnet/8.0. If it's missing, Windows
-   shows a prompt with the download link when you start the app.
    You get `dist\RevitRequestGui.exe`, `dist\revitrequest.exe` and `dist\Addin\<year>\`. Copy the
    whole `dist` folder wherever you like, but keep the `Addin` folder next to the `.exe` files.
-3. Register the add-in. The GUI does this automatically on the first export. For the CLI, run:
-   ```powershell
-   .\dist\revitrequest.exe install
-   ```
-4. **One time only:** start Revit normally. When it asks about the *RevitRequest* add-in, choose
-   **Always Load**. Without this, the first background run waits on that prompt.
-5. Optional: install the free Navisworks NWC Export Utility for your Revit version(s).
+3. Register the add-in. The GUI does this automatically on the first export. For the CLI, run
+   `.\dist\revitrequest.exe install`.
 
 ## Windows app
 
@@ -246,8 +281,10 @@ src/Shared/              job/result/element models shared by everything (no depe
 src/RevitRequest.Addin/  Revit add-in: open in memory, export, element dump
 src/RevitRequest.Core/   file info, Revit launching, export orchestration, query, Excel writer, RevCode compiler
 src/RevitRequest.Gui/    RevitRequestGui.exe: Windows Forms app (Export, Query, RevCode tabs)
-src/RevitRequest.Cli/    revitrequest.exe: info, export, query, revcode, install
-build.ps1                builds the add-in per Revit version + both self-contained apps into .\dist
+src/RevitRequest.Cli/    revitrequest.exe: info, export, query, sheets, revcode, install
+build.ps1                builds the add-in per Revit version + both apps into .\dist
+install.cmd / .ps1       per-user install (no admin): builds, copies, registers add-in, shortcuts, PATH
+uninstall.cmd / .ps1     removes what install added (copied into the install folder)
 ```
 
 The add-in compiles against the free `Nice3point.Revit.Api.*` reference packages, so it builds on
